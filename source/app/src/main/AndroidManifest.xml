@@ -1,0 +1,65 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <queries>
+        <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+        <intent><action android:name="android.speech.RecognitionService"/></intent>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+        <intent><action android:name="android.support.customtabs.action.CustomTabsService"/></intent>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
+        <intent><action android:name="android.intent.action.ALL_APPS"/></intent>
+    </queries>
+    <application android:label="@string/app_name" android:theme="@style/App"
+        android:icon="@mipmap/joy" android:roundIcon="@mipmap/joy"
+        android:allowBackup="false" android:dataExtractionRules="@xml/backup" android:networkSecurityConfig="@xml/joy_network">
+        <activity android:name=".JoyTutorial" android:exported="false"/>
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".WakePrompt" android:exported="false" android:excludeFromRecents="true"
+            android:taskAffinity="" android:launchMode="singleTop" android:showWhenLocked="true" android:turnScreenOn="true"/>
+        <service android:name=".JoyAssistant" android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter><action android:name="android.service.voice.VoiceInteractionService"/></intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/joy_assistant"/>
+        </service>
+        <service android:name=".JoySessionService" android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION"/>
+        <service android:name=".JoyPhraseService" android:exported="false">
+            <intent-filter><action android:name="android.speech.RecognitionService"/></intent-filter>
+        </service>
+        <service android:name=".HeyJoy" android:foregroundServiceType="microphone" android:exported="false" android:stopWithTask="true"/>
+        <activity-alias android:name="${applicationId}.WidgetStart"
+            android:targetActivity=".MainActivity" android:exported="false"/>
+        <receiver android:name=".StartWidget" android:exported="false" android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/start_widget"/>
+        </receiver>
+        <service android:name=".StartTile" android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:label="@string/app_name" android:icon="@drawable/notification_cursor">
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true"/>
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+        </service>
+        <service android:name=".SignInService" android:exported="false"
+            android:foregroundServiceType="shortService"/>
+        <service android:name=".skydive.SkydiveForeground" android:exported="false"
+            android:foregroundServiceType="microphone"/>
+        <service android:name=".skydive.SkydiveWindows" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true" android:label="@string/controls_name">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility"/>
+        </service>
+    </application>
+</manifest>

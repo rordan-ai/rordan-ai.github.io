@@ -1,0 +1,746 @@
+package inc.`fun`.joyride
+
+import android.Manifest
+import android.animation.ValueAnimator
+import android.app.AlertDialog
+import android.app.role.RoleManager
+import inc.`fun`.joyride.skydive.WakePolicy
+import inc.`fun`.joyride.skydive.Engine
+import inc.`fun`.joyride.skydive.KeyStoreConfig
+import android.app.StatusBarManager
+import android.content.*
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.Icon
+
+
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.*
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.animation.DecelerateInterpolator
+import android.widget.*
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import androidx.activity.ComponentActivity
+import androidx.browser.auth.AuthTabIntent
+import androidx.browser.customtabs.CustomTabsClient
+import inc.`fun`.joyride.art.*
+import inc.`fun`.joyride.skydive.SkydiveForeground
+import inc.`fun`.joyride.skydive.SkydiveWindows
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import java.net.UnknownHostException
+
+class MainActivity : ComponentActivity() {
+    // Only the state-checked loopback request can authenticate the user.
+    private val authTab = AuthTabIntent.registerActivityResultLauncher(this) { result ->
+        if (result.resultCode == AuthTabIntent.RESULT_CANCELED) cancelCallback?.invoke()
+    }
+    private enum class Page { WELCOME, SIGN_IN, ACCESS, HOME }
+    private val vault by lazy { KeyStoreConfig(this) }
+    private val engine get()=vault.selected
+    private val ready get()=engine!=Engine.SKY || login.signedIn
+    private fun chooseEngine() {
+        if(live || pendingStart || signing)return
+        dialog=engineDialog {
+            accessDenied=false
+            awaitingLogin=false
+            denialPending=false
+            message=engine.title
+            show(if(!ready)Page.SIGN_IN else if(setup.getBoolean("finished",false))Page.HOME else Page.ACCESS,true)
+        }
+    }
+    private fun signOrChoose(){
+        if(signing){signIn();return}
+        dialog=AlertDialog.Builder(this).setTitle("איך להתחבר?").setItems(arrayOf("ChatGPT · Skydive","בחירת מנוע אחר")){_,i->
+            if(i==0){vault.save(Engine.SKY,"","");signIn()}else chooseEngine()
+        }.show()
+    }
+    private val login by lazy { ChatLogin(applicationContext) }
+    private val setup by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
+    private val live get() = SkydiveForeground.active != null
+    private val connected get() = SkydiveWindows.instance != null
+    private val controls by lazy { ComponentName(this, SkydiveWindows::class.java) }
+    private val accessGuide = AccessGuide.current()
+    // A service can still be enabled while Android is rebinding it after an update.
+    private val controlsEnabled get() = connected || isServiceEnabled(contentResolver, controls)
+    private fun serviceStatus()=when{
+        connected -> "שירות הנגישות מחובר"
+        controlsEnabled -> "השירות מופעל · ממתין לחיבור Android"
+        else -> "שירות הנגישות כבוי · הפעילו את המתג העליון"
+    }
+    private fun serviceInfo(){
+        val hint="במסך הנגישות של Samsung בחרו Installed apps ואז "+getString(R.string.controls_name)+
+            ". המתג העליון מפעיל את השירות. המתג Shortcut מציג קיצור דרך ועלול לכבות את השירות בלחיצה. קיצור הדרך אינו דרוש לשימוש ב־Start. הפעלת השירות מאפשרת צילום ופעולות בחלונות מותרים בזמן שיתוף."
+        dialog=AlertDialog.Builder(this).setTitle(serviceStatus()).setMessage(hint)
+            .setNegativeButton("סגירה",null).setPositiveButton("הגדרות נגישות"){_,_->
+                runCatching{startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    .putExtra(":settings:fragment_args_key", controls.flattenToString()))}
+            }.show()
+    }
+    private val controlsWait = ControlsWait()
+    private val main = Handler(Looper.getMainLooper())
+    private val reconnectTimeout = Runnable { refresh() }
+    private val back = OnBackInvokedCallback { goBack() }
+    private lateinit var container: ScrollView
+    private lateinit var pages: FrameLayout
+    private val current get() = pages.getChildAt(pages.childCount - 1)
+    private lateinit var page: Page
+    private var unwrapped = false
+    private var awaitingLogin = false
+    private enum class AccessStep { INTRO, GUIDE, RETRY }
+    private var accessStep = AccessStep.INTRO
+    private var accessDenied = false
+    private var widgetStart = false
+    private var offerWidget = false
+    private var pendingStart = false
+    private var popup: PopupMenu? = null
+    private var dialog: AlertDialog? = null
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        container = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            setOnApplyWindowInsetsListener { v, insets ->
+                val safe = insets.getInsets(WindowInsets.Type.systemBars() or
+                    WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                val pad = ((windowManager.currentWindowMetrics.bounds.width() - safe.left - safe.right - dp(520)) / 2).coerceAtLeast(0)
+                v.setPadding(safe.left + pad, safe.top, safe.right + pad, safe.bottom)
+                insets
+            }
+        }
+        pages = FrameLayout(this)
+        container.addView(pages, MATCH_PARENT, MATCH_PARENT)
+        setContentView(container)
+        unwrapped = state?.getBoolean("unwrapped") == true
+        awaitingLogin = state?.getBoolean("awaitingLogin") ?: signing
+        accessStep = state?.getString("accessStep")?.let(AccessStep::valueOf) ?: AccessStep.INTRO
+        pendingStart = state?.getBoolean("pendingStart") == true
+        controlsWait.deadline = state?.getLong("controlsDeadline") ?: 0L
+        accessDenied = state?.getBoolean("accessDenied") == true
+        widgetStart = state?.getBoolean("widgetStart") ?: isWidgetStart(intent)
+        val saved = state?.getString("page")?.let(Page::valueOf)
+        show(when {
+            live -> Page.HOME
+            saved != null -> saved
+            !setup.getBoolean("welcomed", false) -> Page.WELCOME
+            !ready -> Page.SIGN_IN
+            !setup.getBoolean("finished", false) -> Page.ACCESS
+            else -> Page.HOME
+        })
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putString("page", page.name)
+        out.putBoolean("unwrapped", (current as? WelcomeView)?.unwrapped ?: unwrapped)
+        out.putBoolean("awaitingLogin", awaitingLogin)
+        out.putString("accessStep", accessStep.name)
+        out.putBoolean("accessDenied", accessDenied)
+        out.putBoolean("widgetStart", widgetStart)
+        out.putBoolean("pendingStart", pendingStart)
+        out.putLong("controlsDeadline", controlsWait.deadline)
+    }
+
+    private fun show(next: Page, rebuild: Boolean = false) {
+        if (::page.isInitialized && page == next && !rebuild) return
+        offerWidget = false
+        page = next
+        val intro = (current as? WelcomeView)?.takeIf {
+            next == Page.SIGN_IN && it.width > 0 && ValueAnimator.areAnimatorsEnabled()
+        }
+        if (intro == null) pages.removeAllViews()
+        val screen = when (next) {
+            Page.WELCOME -> WelcomeView(this, unwrapped) {
+                unwrapped = true
+                dialog=guide {
+                    setup.edit().putBoolean("welcomed", true).apply()
+                    show(Page.SIGN_IN)
+                }
+            }
+            Page.SIGN_IN -> SetupView(this, false, ::goBack, ::signOrChoose) {}
+            Page.ACCESS -> SetupView(this, true, ::goBack, ::enableAccess, ::skip)
+            Page.HOME -> HomeView(this, {
+                if (live) SkydiveForeground.active?.end() else startVoice()
+            }, ::options) { browse(Uri.parse("https://discord.gg/qYBbGmwBhr")) }
+        }
+        pages.addView(screen, MATCH_PARENT, MATCH_PARENT)
+        if (intro != null) {
+            // Cover the greeting in place. Joy stays at his final pose until the new page passes.
+            intro.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            screen.setBackgroundColor(Color.BLACK)
+            screen.translationX = intro.width.toFloat()
+            screen.animate().translationX(0f).setDuration(300).setInterpolator(DecelerateInterpolator())
+                .withEndAction { pages.removeView(intro) }.start()
+        }
+        container.scrollTo(0, 0)
+        onBackInvokedDispatcher.unregisterOnBackInvokedCallback(back)
+        if (next == Page.SIGN_IN || next == Page.ACCESS)
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
+        refresh()
+    }
+
+    private fun goBack() {
+        when (page) {
+            Page.SIGN_IN -> { unwrapped = true; show(Page.WELCOME) }
+            Page.ACCESS -> {
+                if (accessStep != AccessStep.INTRO && controlsEnabled) return finishSetup()
+                when (accessStep) {
+                    AccessStep.RETRY -> showAccessGuide()
+                    AccessStep.GUIDE -> {
+                        accessStep = AccessStep.INTRO
+                        show(Page.ACCESS, rebuild = true)
+                    }
+                    AccessStep.INTRO -> if (pendingStart) skip() else show(Page.SIGN_IN)
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun refresh() {
+        if (page == Page.HOME && denialPending && !live) {
+            denialPending = false
+            accessDenied = true
+            widgetStart = false
+            pendingStart = false
+            controlsWait.deadline = 0L
+            awaitingLogin = false
+            signInError = null
+            offerWidget = false
+        }
+        if (page == Page.SIGN_IN && awaitingLogin && login.signedIn) {
+            awaitingLogin = false
+            return show(Page.ACCESS)
+        }
+        if ((page == Page.ACCESS || page == Page.HOME) && !ready && !live) {
+            pendingStart = false
+            controlsWait.deadline = 0L
+            return show(Page.SIGN_IN)
+        }
+        if (page == Page.ACCESS && (accessStep != AccessStep.INTRO || pendingStart) && controlsEnabled) return finishSetup()
+        when (val view = current) {
+            is SetupView -> if (page == Page.SIGN_IN) {
+                val title = "חיבור למנוע AI"
+                if (finishingLogin) view.show(title, getString(R.string.sharing_notice), "Finishing sign-in…", busy = true)
+                else if (signing) view.show(title, "Finish sign-in in your browser, then return here.",
+                    if (browserUrl == null) "Opening sign-in…" else "Continue sign-in", busy = browserUrl == null)
+                else view.show(title,
+                    signInError ?: "בחרו ChatGPT, Gemini Live, Gemini, Claude, OpenRouter או Ollama",
+                    "בחירת חיבור")
+            } else {
+                val title = "I can use any app you ask me to"
+                val controls = getString(R.string.controls_name)
+                if (controlsEnabled) view.show(title, "You can turn off $controls in Accessibility at any time.", "Continue")
+                else if (accessStep != AccessStep.INTRO)
+                    view.showAccessHelp(accessStep == AccessStep.RETRY, ::openAppInfo, ::showAccessGuide, accessGuide)
+                else view.show(title, getString(R.string.enable_controls, controls),
+                    "Enable app access", canSkip = true)
+            }
+            is HomeView -> {
+                if ((accessDenied || awaitingLogin) && !live) {
+                    if (signing || (accessDenied && (!awaitingLogin || signInError != null))) {
+                        return view.showAccount(signing, finishingLogin, browserUrl != null, signInError, ::signIn)
+                    }
+                    message = signInError.orEmpty()
+                    awaitingLogin = false
+                    accessDenied = false
+                }
+                if (controlsWait.deadline != 0L && visible.value === this) {
+                    main.removeCallbacks(reconnectTimeout)
+                    when (controlsWait.advance(SystemClock.uptimeMillis(), connected, controlsEnabled)) {
+                        ControlsWait.Result.ENABLE -> return show(Page.ACCESS)
+                        ControlsWait.Result.WAIT -> main.postAtTime(reconnectTimeout, controlsWait.deadline)
+                        ControlsWait.Result.READY -> requestVoicePermissions()
+                        ControlsWait.Result.TIMEOUT -> {
+                            pendingStart = false
+                            message = getString(R.string.controls_timeout)
+                        }
+                        ControlsWait.Result.IDLE -> Unit
+                    }
+                }
+                if (!widgetStart && !live && !pendingStart && message.isEmpty() && visible.value === this) {
+                    offerWidget = offerWidget || StartWidget.takeOffer(this, setup)
+                }
+                val status = if (controlsWait.deadline != 0L) getString(R.string.controls_wait) else message
+                val info=when{
+                    live || pendingStart -> status
+                    !connected -> listOf(status,serviceStatus()).filter{it.isNotBlank()}.distinct().joinToString("\n")
+                    else -> status.ifBlank{if(engine==Engine.SKY)"" else engine.title}
+                }
+                view.show(live, pendingStart, info, if (offerWidget) ::addWidget else null)
+            }
+        }
+    }
+
+    private fun browse(uri: Uri) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "A web browser is required.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun openSignIn(uri: Uri): Boolean {
+        val browser = CustomTabsClient.getPackageName(this, null)
+        if (browser != null && CustomTabsClient.isAuthTabSupported(this, browser)) {
+            val tab = AuthTabIntent.Builder().build()
+            tab.intent.setPackage(browser)
+            try {
+                tab.launch(authTab, uri, ChatLogin.RETURN_SCHEME)
+                return true
+            } catch (_: ActivityNotFoundException) {
+                // The browser may have changed since the capability check.
+            }
+        }
+        startActivity(Intent(Intent.ACTION_VIEW, uri))
+        return false
+    }
+
+    private fun signIn() {
+        val switching = page == Page.HOME
+        if (!switching && login.signedIn) return show(Page.ACCESS)
+        awaitingLogin = true
+        if (signing) {
+            try {
+                browserUrl?.let { openSignIn(it) }
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this, "A web browser is required.", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        signing = true
+        signInError = null
+        refresh()
+        val auth = login
+        val app = applicationContext
+        val service = Intent(app, SignInService::class.java)
+        fun finishCallback() {
+            if (cancelCallback == null) return
+            cancelCallback = null
+            browserUrl = null
+            app.stopService(service)
+        }
+        loginScope.launch {
+            val failure = runCatching {
+                auth.login(switching = switching, openBrowser = { uri, cancel ->
+                    withContext(Dispatchers.Main) {
+                        val activity = awaitActivity()
+                        activity.startForegroundService(service)
+                        cancelCallback = cancel
+                        browserUrl = uri
+                        activity.openSignIn(uri)
+                    }
+                }, awaitReturn = {
+                    withContext(Dispatchers.Main) {
+                        finishCallback()
+                        finishingLogin = true
+                        visible.value?.refresh()
+                        awaitActivity()
+                        Unit
+                    }
+                })
+            }.exceptionOrNull()
+            withContext(Dispatchers.Main) {
+                finishCallback()
+                signing = false
+                finishingLogin = false
+                signInError = when (failure) {
+                    null -> null
+                    is ActivityNotFoundException -> "A web browser is required."
+                    is ChatLogin.Denied -> "Sign-in didn’t complete. Try again."
+                    is UnknownHostException -> "Couldn’t reach OpenAI. Check your connection and try again."
+                    is TimeoutCancellationException, is java.net.SocketTimeoutException -> "Sign-in timed out. Try again."
+                    is ChatLogin.ExchangeFailed -> "OpenAI couldn’t complete sign-in (HTTP ${failure.status}). Try again."
+                    else -> "Sign-in didn’t finish. Check your browser and try again."
+                }
+                if (failure != null) android.util.Log.w("Joyride", "Sign-in failed: " + failure.javaClass.simpleName)
+                visible.value?.refresh()
+            }
+        }
+    }
+
+    private fun showAccessGuide() {
+        accessStep = AccessStep.GUIDE
+        refresh()
+    }
+
+    private fun openAppInfo() {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            accessStep = AccessStep.RETRY
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "Touch and hold Joyride, then tap App info.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun enableAccess() {
+        if (controlsEnabled) return finishSetup()
+        try {
+            // Stock Settings scrolls to and highlights this preference. Other Settings apps can ignore it.
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                .putExtra(":settings:fragment_args_key", controls.flattenToString()))
+            accessStep = AccessStep.GUIDE
+            val hint = if (accessGuide == AccessGuide.ANDROID) R.string.controls_hint else R.string.galaxy_hint
+            Toast.makeText(this, getString(hint, getString(R.string.controls_name)),
+                Toast.LENGTH_LONG).show()
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "Open Accessibility in Android Settings.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun skip() {
+        pendingStart = false
+        finishSetup()
+    }
+
+    private fun finishSetup() {
+        accessStep = AccessStep.INTRO
+        setup.edit().putBoolean("finished", true).apply()
+        val resumeStart = pendingStart
+        pendingStart = false
+        show(Page.HOME)
+        if (resumeStart) startVoice()
+    }
+
+    private fun addWidget() {
+        offerWidget = false
+        refresh()
+        if (!StartWidget.requestPin(this, setup)) {
+            dialog = AlertDialog.Builder(this).setTitle(R.string.add_widget).setMessage(R.string.manual_widget)
+                .setPositiveButton(android.R.string.ok, null).show()
+        }
+    }
+
+    private fun addTile() {
+        val manager = getSystemService(StatusBarManager::class.java)
+        if (manager == null) {
+            Toast.makeText(this, R.string.manual_tile, Toast.LENGTH_LONG).show()
+            return
+        }
+        manager.requestAddTileService(
+            ComponentName(this, StartTile::class.java),
+            getString(R.string.app_name),
+            Icon.createWithResource(this, R.drawable.notification_cursor),
+            mainExecutor
+        ) { result ->
+            when (result) {
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED,
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> Unit
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
+                    Toast.makeText(this, R.string.tile_already_added, Toast.LENGTH_SHORT).show()
+                else -> Toast.makeText(this, R.string.manual_tile, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private var sample:HebrewSpeaker?=null
+    private fun feedbackSettings(){
+        val pane=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(20),dp(8),dp(20),dp(8))
+        }
+        val enabled=CheckBox(this).apply{text="הקראת טקסט בעברית · כל המנועים מלבד Gemini Live";isChecked=setup.getBoolean("spoken66",false)}
+        val online=CheckBox(this).apply{text="להעדיף את מנוע Android במקום הקול המובנה · ייתכן עיבוד ברשת";isChecked=setup.getBoolean("ttsNetwork",false)}
+        val audio=getSystemService(android.media.AudioManager::class.java)!!
+        val stream=android.media.AudioManager.STREAM_MUSIC
+        val note=TextView(this).apply{text="עוצמת מדיה ${audio.getStreamVolume(stream)} מתוך ${audio.getStreamMaxVolume(stream)} · הקול יושמע ביציאת השמע הפעילה."}
+        val transitions=CheckBox(this).apply{text="הקראת תשובות כתובות ב־Skydive";isChecked=setup.getBoolean("skyRead",true)}
+        val nativeMute=CheckBox(this).apply{text="השתקת שמע ישיר של Skydive";isChecked=setup.getBoolean("muteSky",false)}
+        pane.addView(nativeMute);pane.addView(enabled);pane.addView(transitions);pane.addView(online);pane.addView(note)
+        pane.addView(Button(this).apply{
+            text="השמעת דוגמה"
+            setOnClickListener{
+                sample?.close()
+                sample=HebrewSpeaker(this@MainActivity,online.isChecked){note.text=it}.also{
+                    it.init();it.say("פותח את המחשבון"){ok->note.text=if(ok)"ההשמעה הסתיימה · אם לא שמעתם, בדקו את עוצמת המדיה ואת חיבור האוזניות" else "ההשמעה נכשלה"}
+                }
+            }
+        })
+
+        pane.addView(TextView(this).apply{text="קול עברי מקומי מאת Meta · לשימוש לא מסחרי. ב־Gemini Live הקול מגיע ישירות מ־Google."})
+        val mute=CheckBox(this).apply{text="השתקת תשובות קוליות של Gemini Live";isChecked=setup.getBoolean("muteLive",false)}
+        val voices=listOf("Kore","Puck","Aoede","Charon","Fenrir","Leda","Zephyr")
+        val voice=Spinner(this).apply{
+            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,voices)
+            setSelection(voices.indexOf(setup.getString("liveVoice","Kore")).coerceAtLeast(0))
+        }
+        pane.addView(mute)
+        pane.addView(TextView(this).apply{text="בחירת קול ל־Gemini Live · ההשתקה מציגה כתוביות בלבד"})
+        pane.addView(voice)
+        dialog=AlertDialog.Builder(this).setTitle("משוב קולי").setView(ScrollView(this).apply{addView(pane)})
+            .setPositiveButton("שמירה"){_,_->setup.edit().putBoolean("muteSky",nativeMute.isChecked).putBoolean("spoken66",enabled.isChecked).putBoolean("skyRead",transitions.isChecked).putBoolean("ttsNetwork",online.isChecked).putBoolean("muteLive",mute.isChecked).putString("liveVoice",voice.selectedItem.toString()).apply()}
+            .setNegativeButton("ביטול",null).setOnDismissListener{sample?.close();sample=null}.show()
+    }
+
+    private var pendingWake=false
+    private fun armWake(){
+        if(live || pendingStart || HeyJoy.running || visible.value!==this)return
+        val missing=listOf(Manifest.permission.RECORD_AUDIO,Manifest.permission.POST_NOTIFICATIONS)
+            .filter{checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED}
+        if(missing.isNotEmpty()){requestPermissions(missing.toTypedArray(),641);return}
+        try{startForegroundService(Intent(this,HeyJoy::class.java))}
+        catch(_:RuntimeException){HeyJoy.message="לא ניתן להפעיל כעת את המיקרופון"}
+    }
+    private fun wakeSettings(){
+        val role=getSystemService(RoleManager::class.java)!!
+        val pane=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(20),dp(10),dp(20),dp(8))
+        }
+        val info=TextView(this).apply{
+            text="בחרו שם ואמרו Hey ואחריו השם. ההמתנה מקומית עד שעה, גם במסך כבוי. המיקרופון גלוי בהתראה, ללא שמירת קול. הזיהוי מסיים המתנה ואינו פותח נעילה או מתחיל שיתוף. ייתכן שימוש מוגבר בסוללה."
+            textSize=16f
+        }
+        pane.addView(info)
+        val assistant=Button(this).apply{
+            setOnClickListener{
+                try{
+                    if(role.isRoleAvailable(RoleManager.ROLE_ASSISTANT)&&!role.isRoleHeld(RoleManager.ROLE_ASSISTANT))
+                        startActivityForResult(role.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT),642)
+                    else startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+                }catch(_:Exception){runCatching{startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))}}
+            }
+        }
+        pane.addView(assistant)
+        val choose=Button(this).apply{
+            setOnClickListener{
+                if(HeyJoy.running)return@setOnClickListener
+                val names=WakePolicy.NAMES
+                AlertDialog.Builder(this@MainActivity).setTitle("שם להשכמה")
+                    .setSingleChoiceItems(names.map{"Hey "+it.replaceFirstChar{ch->ch.uppercaseChar()}}.toTypedArray(),names.indexOf(HeyJoy.name(this@MainActivity))){d,i->
+                        if(!HeyJoy.running)setup.edit().putString("wakeName",names[i]).apply()
+                        d.dismiss()
+                    }.setNegativeButton("ביטול",null).show()
+            }
+        }
+        pane.addView(choose)
+        val status=TextView(this).apply{textSize=16f}
+        pane.addView(status)
+        val start=Button(this).apply{
+            setOnClickListener{
+                if(HeyJoy.running){
+                    HeyJoy.message="ההמתנה נעצרה"
+                    stopService(Intent(this@MainActivity,HeyJoy::class.java))
+                }else armWake()
+            }
+        }
+        pane.addView(start)
+        val tick=object:Runnable{
+            override fun run(){
+                assistant.text=if(role.isRoleHeld(RoleManager.ROLE_ASSISTANT))"Joy הוא העוזר הנבחר · שינוי" else "הגדרת Joy כעוזר ברירת המחדל"
+                choose.isEnabled=!HeyJoy.running
+                choose.text="בחירת שם · "+HeyJoy.phrase(this@MainActivity)
+                status.text=HeyJoy.message+"\nשניות האזנה: "+HeyJoy.frames/16000+" · במסך כבוי: "+HeyJoy.off/16000
+                start.text=if(HeyJoy.running)"עצירת המתנה" else "הפעלת המתנה לשעה"
+                main.postDelayed(this,600)
+            }
+        }
+        dialog=AlertDialog.Builder(this).setTitle("Joy 0.6.7 · השכמה קולית")
+            .setView(ScrollView(this).apply{addView(pane)}).setPositiveButton("סגירה",null)
+            .setOnDismissListener{main.removeCallbacks(tick)}.show()
+        tick.run()
+    }
+
+    private fun options(anchor: View) {
+        if (live || pendingStart || signing || popup != null) return
+        val options = PopupMenu(this, anchor, Gravity.END, 0, R.style.InstantPopupMenu)
+        options.menu.add("מדריך התקנה והפעלה").setOnMenuItemClickListener{dialog=guide();true}
+        options.menu.add("מנוע AI · ${engine.title}").setOnMenuItemClickListener{chooseEngine();true}
+        options.menu.add(serviceStatus()).setOnMenuItemClickListener{serviceInfo();true}
+        options.menu.add("משוב קולי").setOnMenuItemClickListener{feedbackSettings();true}
+        options.menu.add("השכמה קולית ועוזר").setOnMenuItemClickListener{wakeSettings();true}
+        options.menu.add("אפליקציות חסומות").setOnMenuItemClickListener {
+            editBlocks(false)
+            true
+        }
+        options.menu.add(R.string.add_widget).setOnMenuItemClickListener {
+            addWidget()
+            true
+        }
+        options.menu.add(R.string.add_tile).setOnMenuItemClickListener {
+            addTile()
+            true
+        }
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            options.menu.add(R.string.replay_setup).setOnMenuItemClickListener {
+                unwrapped = false
+                show(Page.WELCOME)
+                true
+            }
+        }
+        if (engine==Engine.SKY && !accessDenied) options.menu.add(R.string.switch_account).setOnMenuItemClickListener {
+            signIn()
+            true
+        }
+        if(engine==Engine.SKY) options.menu.add(R.string.sign_out).setOnMenuItemClickListener {
+            accessDenied = false
+            awaitingLogin = false
+            login.signOut()
+            setup.edit().remove("finished").apply()
+            message = ""
+            show(Page.SIGN_IN)
+            true
+        }
+        options.setOnDismissListener { popup = null }
+        popup = options
+        options.show()
+    }
+
+    private fun startVoice() {
+        if (page != Page.HOME || accessDenied || signing || live || pendingStart) return
+        offerWidget = false
+        message = ""
+        if (!ready) return show(Page.SIGN_IN)
+        if(engine.cloud && !vault.has(engine)){chooseEngine();return}
+        if(HeyJoy.running){HeyJoy.message="ההמתנה נעצרה לשיחה";stopService(Intent(this,HeyJoy::class.java))}
+        pendingStart = true
+        controlsWait.begin(SystemClock.uptimeMillis())
+        refresh()
+    }
+
+    private fun requestVoicePermissions() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE)
+        else share()
+    }
+
+    private var authorizedPending=false
+    private fun share(){
+        pendingStart=false
+        if(visible.value!==this || live || !ready || !connected)return
+
+        val n=GuardList.blocked(this).size
+        val chosen=engine
+        val disclosure=when(chosen){
+            Engine.SKY->"המיקרופון ותמונות החלון הפעיל יישלחו ל־ChatGPT דרך האינטרנט."
+            Engine.LIVE->"שמע רציף ותמונות של החלון הפעיל יישלחו ל־Google. ייתכנו חיובי API. "+if(setup.getBoolean("muteLive",false))"השמע מושתק." else "תשובות יישמעו בקול."
+            else->"Android יתמלל פקודות ועשוי לשלוח שמע לרשת. התמליל ותמונות החלון הפעיל יועברו אל ${chosen.title}."+
+                (if(chosen.cloud)" ייתכן חיוב נפרד לכל שלב." else " ודאו שרק שרת מהימן פועל בכתובת המקומית.")
+        }
+        dialog=AlertDialog.Builder(this).setTitle("Joy 0.6.7 · ${chosen.title}")
+            .setMessage("ברירת המחדל היא גישה לכל האפליקציות הרגילות, כולל חדשות. חסומות כרגע $n. אפשר לחסום בכל עת מחוץ לשיחה. $disclosure אפשר ללחוץ, להקליד ולבצע פעולות ללא אישור נוסף. תוכן שמוצג באפליקציה אחרת, למשל במסך הבית, עשוי להיחשף. לעצירה לחצו על ההתראה או חזרו ל־Joyride.")
+            .setNegativeButton("ביטול"){_,_->refresh()}
+            .setNeutralButton("רשימת חסימה"){_,_->editBlocks(true)}
+            .setPositiveButton("שיתוף והתחלה"){_,_->
+                if(visible.value===this && connected && ready && chosen==engine && !live &&
+                    (GuardList.reviewed(this) || GuardList.save(this,GuardList.blocked(this)))){
+                    startForegroundService(Intent(this,SkydiveForeground::class.java).putExtra("task","").putExtra("engine",chosen.name))
+                }
+            }.setOnCancelListener{refresh()}.show()
+    }
+
+    private fun editBlocks(startAfter:Boolean){
+        if(live || isFinishing)return
+        val picker=BlockPicker(this)
+        dialog=AlertDialog.Builder(this)
+            .setTitle("Joy 0.6.7 · אפליקציות חסומות")
+            .setView(picker)
+            .setOnDismissListener{picker.close()}
+            .setNegativeButton("ביטול"){_,_->refresh()}
+            .setPositiveButton("שמירה"){_,_->
+                if(!live && GuardList.save(this,picker.selected)){
+                    if(startAfter)share() else refresh()
+                }else Toast.makeText(this,"השמירה נכשלה",Toast.LENGTH_LONG).show()
+            }.setOnCancelListener{refresh()}.show()
+        dialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, names: Array<String>, grants: IntArray) {
+        super.onRequestPermissionsResult(code, names, grants)
+        if(code==641){
+            if(grants.isNotEmpty()&&grants.all{it==PackageManager.PERMISSION_GRANTED}){
+                if(visible.value===this)armWake() else pendingWake=true
+            }else HeyJoy.message="נדרשים אישורי מיקרופון והתראות"
+            return
+        }
+        if (code != MICROPHONE || !pendingStart) return
+        if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            if(visible.value===this)share() else authorizedPending=true
+        }
+        else {
+            pendingStart = false
+            message = "Allow microphone access to start a voice session."
+            refresh()
+        }
+    }
+
+    // Only the private widget alias may request Start. Recents and ordinary launches just open the UI.
+    private fun isWidgetStart(source: Intent) = source.component?.className == "$packageName.WidgetStart" &&
+        source.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        widgetStart = isWidgetStart(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        visible.value = this
+        if(pendingWake){pendingWake=false;armWake()}
+        if(authorizedPending){authorizedPending=false;share()}
+        refresh()
+        if (widgetStart) {
+            widgetStart = false
+            if (page == Page.HOME && !live && !pendingStart) {
+                dialog?.dismiss()
+                startVoice()
+            }
+        }
+    }
+
+    override fun onPause() {
+        main.removeCallbacks(reconnectTimeout)
+        popup?.dismiss()
+        offerWidget = false
+        visible.compareAndSet(this, null)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        dialog?.dismiss()
+        super.onDestroy()
+    }
+
+    companion object {
+        internal fun isServiceEnabled(resolver: ContentResolver, service: ComponentName): Boolean {
+            val enabled = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            return enabled?.split(':')?.any { ComponentName.unflattenFromString(it) == service } == true
+        }
+
+        private const val MICROPHONE = 1
+        private const val SCREEN = 2
+        private val visible = MutableStateFlow<MainActivity?>(null)
+        private val loginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineName("ChatGPT sign-in"))
+        private const val RETURN_TIMEOUT_MS = 180_000L
+        private suspend fun awaitActivity() = withTimeout(RETURN_TIMEOUT_MS) { visible.filterNotNull().first() }
+
+        private var finishingLogin = false
+        private var signing = false
+        private var browserUrl: Uri? = null
+        private var cancelCallback: (() -> Unit)? = null
+        private var signInError: String? = null
+        private var message = ""
+        private var denialPending = false
+
+        internal fun skydiveDenied() {
+            denialPending = true
+            update("")
+        }
+
+        fun update(text: String? = null) {
+            if (text != null) message = text
+            visible.value?.refresh()
+        }
+    }
+}

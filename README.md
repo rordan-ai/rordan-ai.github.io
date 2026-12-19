@@ -4,6 +4,10 @@
 
 [כתוביות בעברית](Joyride-Guide-HE.srt) · [English captions](Joyride-Guide-EN.srt)
 
+**[קוד המקור של 0.6.7 · Source code](source) · [הורדת הענף המלא · Download ZIP](https://github.com/rordan-ai/rordan-ai.github.io/archive/refs/heads/joyride-guide.zip)**
+
+הקוד מפורסם כטיוטה לניסוי. [הוראות הבנייה](source/README-HE.md) מתייחסות לקובצי השינויים ולגרסת הבסיס הקבועה. אין מפתחות חתימה במאגר. המודל הקולי בעברית מיועד לשימוש לא מסחרי.
+
 ## מה אפשר לעשות עם Joy?
 
 Joy מאפשרת לדבר עם עוזר בזמן שהוא רואה את חלון האפליקציה הפעילה ויכול לפעול בו. אפשר לנסות ״פתח את המחשבון״, ״חשב שבע כפול שמונה״ או ״הקרא את הטקסט שמופיע במסך״. ההצלחה תלויה במנוע, בשפה ובמה שנגיש בחלון. זו גרסת ניסוי עצמאית המבוססת על [Joyride](https://github.com/fundotinc/joyride). אין כאן קובץ התקנה או גרסה חתומה.
@@ -25,7 +29,7 @@ Joy מאפשרת לדבר עם עוזר בזמן שהוא רואה את חלון
 
 ## What can Joy do?
 
-Joy is an experimental Android voice assistant based on [Joyride](https://github.com/fundotinc/joyride). It can see the active app window and act on spoken requests. Try “Open the calculator”, “Calculate seven times eight” or “Read the text on this screen”. Results depend on the provider, language and accessible content. This independent project is unaffiliated with OpenAI. This page contains documentation only, with no APK or signed release.
+Joy is an experimental Android voice assistant based on [Joyride](https://github.com/fundotinc/joyride). It can see the active app window and act on spoken requests. Try “Open the calculator”, “Calculate seven times eight” or “Read the text on this screen”. Results depend on the provider, language and accessible content. This independent project is unaffiliated with OpenAI. This branch includes the 0.6.7 source overlay and guides. No signed release or APK is included.
 
 **Before sharing**, block sensitive apps. Unchecked and newly installed apps are generally accessible. Your provider may receive audio or transcripts and window images. Actions may run without another confirmation. Private content in an allowed window can still be visible.
 
@@ -41,6 +45,12 @@ Joy is an experimental Android voice assistant based on [Joyride](https://github
 - Experimental local wake detection with Hey Joy or one of eleven names, optional Android assistant role, visible notification and screen-off audio counters. Standby lasts up to an hour. Unlock and confirm sharing after detection. A powered-off phone cannot listen.
 
 **0.6.7 draft** adds an in-app guide and local video player. It has not been released. Hardware and provider compatibility still need testing.
+
+### Build the 0.6.7 draft
+
+Download this branch and enter [source](source). The [build script](source/BUILD.sh) checks out [Joyride at 27703b0](https://github.com/fundotinc/joyride/tree/27703b048144f9b1b42c33e188bd7b03239a4fcb) and overlays the modified app and kernel. Use Linux, Git, curl, JDK 21, Android SDK 37 with Build Tools 37.0.0 and Python 3.11 with venv. Set JAVA_HOME and ANDROID_HOME, then run `bash BUILD.sh`. This downloads dependencies and voice models, runs unit tests and builds a debug APK. The draft has not been built or device-tested. No signing keys are included.
+
+[Upstream MIT license](source/LICENSE-upstream.txt) · [Dependency notices](source/app/src/main/assets/licenses/NOTICE.txt) · [Hebrew voice license](source/app/src/main/assets/voice/NOTICE.txt)
 
 ### Credits
 

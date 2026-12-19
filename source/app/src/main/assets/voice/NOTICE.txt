@@ -1,0 +1,7 @@
+Voice model: Meta AI, Massively Multilingual Speech (MMS)
+Hebrew checkpoint facebook/mms-tts-heb
+https://huggingface.co/facebook/mms-tts-heb/tree/28f1fce7cf56b2a3a56e19a4a1405ed70b454853
+MMS model, vocabulary and derived model licensed CC BY-NC 4.0
+https://creativecommons.org/licenses/by-nc/4.0/
+Adapted for noncommercial testing by conversion to ONNX, adjusted noise and half precision weight storage. No endorsement implied.
+ONNX Runtime, Microsoft Corporation, MIT license. See onnxruntime-LICENSE.txt.

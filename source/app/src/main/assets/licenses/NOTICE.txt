@@ -1,0 +1,14 @@
+Joy 0.6.7 — independent, modified experimental build.
+Based on Joyride 0.1.25 by Thomas Dimson and contributors, MIT license.
+Upstream: https://github.com/fundotinc/joyride
+Includes Vosk Android 0.3.75 and Vosk English model small-en-us 0.15,
+distributed under Apache License 2.0 by their respective copyright holders.
+https://github.com/alphacep/vosk-api
+https://alphacephei.com/vosk/models
+Includes Java Native Access (JNA) 5.18.1, available under Apache 2.0
+or LGPL 2.1; this build uses the Apache 2.0 option.
+https://github.com/java-native-access/jna
+The app also includes upstream Android dependencies under their respective
+licenses. No affiliation with or endorsement by OpenAI, Google, or the
+upstream Joyride project. This debug build is for local testing, not
+production or public distribution.

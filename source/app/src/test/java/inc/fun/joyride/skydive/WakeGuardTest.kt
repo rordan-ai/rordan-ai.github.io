@@ -1,0 +1,24 @@
+package inc.`fun`.joyride.skydive
+import org.junit.Assert.*
+import org.junit.Test
+class WakeGuardTest {
+    @Test fun matchesOnlySelectedName(){
+        for(n in WakePolicy.NAMES)for(word in WakePolicy.NAMES){
+            assertEquals(n==word,WakePolicy.matches(n,"hey $word",arrayOf("hey",word),doubleArrayOf(.95,1.0)))
+        }
+    }
+    @Test fun rejectsLowConfidence(){
+        for(score in doubleArrayOf(.1,.714,.84,Double.NaN,1.01))
+            assertFalse(WakePolicy.matches("joy","hey joy",arrayOf("hey","joy"),doubleArrayOf(1.0,score)))
+    }
+    @Test fun exactPhrase(){
+        assertFalse(WakePolicy.matches("joy","hey joy go",arrayOf("hey","joy"),doubleArrayOf(1.0,1.0)))
+        assertEquals("joy",WakePolicy.safe("bogus"))
+        assertEquals("joy",WakePolicy.safe(null))
+    }
+    @Test fun bounded(){
+        assertTrue(WakePolicy.usable(100,3600100,3600099))
+        assertFalse(WakePolicy.usable(100,3600100,3600100))
+        assertFalse(WakePolicy.usable(100,3600101,300))
+    }
+}

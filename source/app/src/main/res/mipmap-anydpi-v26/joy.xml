@@ -1,0 +1,5 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/joy_sky"/>
+    <foreground android:drawable="@drawable/joy_face"/>
+    <monochrome android:drawable="@drawable/joy_mono"/>
+</adaptive-icon>
