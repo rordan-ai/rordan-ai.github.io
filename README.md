@@ -1,5 +1,13 @@
 # Joyride Orange · Joy לאנדרואיד
 
+**Joy מאפשרת לפתוח אפליקציות ולבצע בהן פעולות בקול במכשירי Android 14 ומעלה עם מעבד ARM64.** בחשבונות עם גישה ל־Skydive של ChatGPT, ג׳וי משתמשת ביכולות האלה כדי להבין מה מוצג על המסך ולפעול לפי מה שאתם אומרים.
+
+אמרו ״פתח את וייז״, ״גלול למטה״ או ״הקרא לי את ההודעה שעל המסך״. במקום לחפש כפתורים ולעבור בין תפריטים, אפשר לתת פקודה קצרה וג׳וי תנסה לבצע את הפעולה עבורכם. היא יכולה לפעול באפליקציות שלא חסמתם, בהתאם למה שנגיש במסך. מהירות התגובה תלויה במנוע, בחיבור לרשת ובמשימה.
+
+**Joy lets you open and control apps by voice on ARM64 devices running Android 14 or later.** For eligible ChatGPT accounts, Joy uses Skydive to understand what’s on screen and act on your spoken instructions.
+
+Say “Open Waze”, “Scroll down” or “Read the message on screen”. A short voice command can save you several taps. Joy can work in apps you haven’t blocked, depending on what’s accessible on screen. Response time varies with the AI provider, connection and task.
+
 **[הורדת APK חתום · Download Joyride Orange 0.6.8 for Android](https://github.com/rordan-ai/rordan-ai.github.io/releases/download/joyride-v0.6.8/Joyride-Orange-0.6.8-release.apk?download=1)**
 
 Android 14+ · ARM64 · 153.3 MB · [SHA-256](https://github.com/rordan-ai/rordan-ai.github.io/releases/download/joyride-v0.6.8/SHA256SUMS.txt)
