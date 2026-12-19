@@ -546,7 +546,7 @@ class MainActivity : ComponentActivity() {
                 main.postDelayed(this,600)
             }
         }
-        dialog=AlertDialog.Builder(this).setTitle("Joy 0.6.7 · השכמה קולית")
+        dialog=AlertDialog.Builder(this).setTitle("Joy 0.6.8 · השכמה קולית")
             .setView(ScrollView(this).apply{addView(pane)}).setPositiveButton("סגירה",null)
             .setOnDismissListener{main.removeCallbacks(tick)}.show()
         tick.run()
@@ -628,7 +628,7 @@ class MainActivity : ComponentActivity() {
             else->"Android יתמלל פקודות ועשוי לשלוח שמע לרשת. התמליל ותמונות החלון הפעיל יועברו אל ${chosen.title}."+
                 (if(chosen.cloud)" ייתכן חיוב נפרד לכל שלב." else " ודאו שרק שרת מהימן פועל בכתובת המקומית.")
         }
-        dialog=AlertDialog.Builder(this).setTitle("Joy 0.6.7 · ${chosen.title}")
+        dialog=AlertDialog.Builder(this).setTitle("Joy 0.6.8 · ${chosen.title}")
             .setMessage("ברירת המחדל היא גישה לכל האפליקציות הרגילות, כולל חדשות. חסומות כרגע $n. אפשר לחסום בכל עת מחוץ לשיחה. $disclosure אפשר ללחוץ, להקליד ולבצע פעולות ללא אישור נוסף. תוכן שמוצג באפליקציה אחרת, למשל במסך הבית, עשוי להיחשף. לעצירה לחצו על ההתראה או חזרו ל־Joyride.")
             .setNegativeButton("ביטול"){_,_->refresh()}
             .setNeutralButton("רשימת חסימה"){_,_->editBlocks(true)}
@@ -644,7 +644,7 @@ class MainActivity : ComponentActivity() {
         if(live || isFinishing)return
         val picker=BlockPicker(this)
         dialog=AlertDialog.Builder(this)
-            .setTitle("Joy 0.6.7 · אפליקציות חסומות")
+            .setTitle("Joy 0.6.8 · אפליקציות חסומות")
             .setView(picker)
             .setOnDismissListener{picker.close()}
             .setNegativeButton("ביטול"){_,_->refresh()}

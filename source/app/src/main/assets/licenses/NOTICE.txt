@@ -1,4 +1,4 @@
-Joy 0.6.7 — independent, modified experimental build.
+Joy 0.6.8 — independent, modified experimental build.
 Based on Joyride 0.1.25 by Thomas Dimson and contributors, MIT license.
 Upstream: https://github.com/fundotinc/joyride
 Includes Vosk Android 0.3.75 and Vosk English model small-en-us 0.15,
