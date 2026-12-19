@@ -1,6 +1,6 @@
 # Joyride Orange · Joy לאנדרואיד
 
-**[סרטון בעברית](Joyride-Guide-HE.mp4?raw=true) · [מדריך בעברית](Joyride-Guide-HE.md) · [English video](Joyride-Guide-EN.mp4?raw=true) · [English guide](Joyride-Guide-EN.md)**
+**[סרטון בעברית עם כתוביות וללא קול](Joyride-Guide-HE.mp4?raw=true) · [מדריך בעברית](Joyride-Guide-HE.md) · [English video](Joyride-Guide-EN.mp4?raw=true) · [English guide](Joyride-Guide-EN.md)**
 
 [כתוביות בעברית](Joyride-Guide-HE.srt) · [English captions](Joyride-Guide-EN.srt)
 
@@ -48,10 +48,10 @@ Joy is an experimental Android voice assistant based on [Joyride](https://github
 
 ### Build the 0.6.7 draft
 
-Download this branch and enter [source](source). The [build script](source/BUILD.sh) checks out [Joyride at 27703b0](https://github.com/fundotinc/joyride/tree/27703b048144f9b1b42c33e188bd7b03239a4fcb) and overlays the modified app and kernel. Use Linux, Git, curl, JDK 21, Android SDK 37 with Build Tools 37.0.0 and Python 3.11 with venv. Set JAVA_HOME and ANDROID_HOME, then run `bash BUILD.sh`. This downloads dependencies and voice models, runs unit tests and builds a debug APK. The draft has not been built or device-tested. No signing keys are included.
+Download this branch and enter [source](source). The [build script](source/BUILD.sh) checks out [Joyride at 27703b0](https://github.com/fundotinc/joyride/tree/27703b048144f9b1b42c33e188bd7b03239a4fcb) and overlays the modified app and kernel. Use Linux, Git, curl, JDK 21, Android SDK 37.0 with Build Tools 36.0.0 and 37.0.0 and Python 3.11 with venv. Set JAVA_HOME and ANDROID_HOME, then run `bash BUILD.sh`. This downloads dependencies and voice models, runs unit tests and builds a debug APK. The draft has not been built or device-tested. No signing keys are included.
 
 [Upstream MIT license](source/LICENSE-upstream.txt) · [Dependency notices](source/app/src/main/assets/licenses/NOTICE.txt) · [Hebrew voice license](source/app/src/main/assets/voice/NOTICE.txt)
 
 ### Credits
 
-Screen recordings from Samsung, edited with synthetic narration. Hebrew audio uses [Meta MMS Hebrew](https://huggingface.co/facebook/mms-tts-heb) under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), with pacing and gain adjustments for this noncommercial tutorial. English audio uses CMU Flite, SLT voice. The Hebrew introduction also uses CMU Flite RMS for the product name. Original microphone audio was removed.
+Samsung recordings edited for privacy. Hebrew video includes captions without audio. English narration uses CMU Flite SLT.

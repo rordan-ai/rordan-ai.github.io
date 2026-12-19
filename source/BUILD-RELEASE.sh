@@ -19,7 +19,7 @@ bash "$here/model/build.sh" "$work/source/app/src/main/assets/voice"
 python3 "$here/prepare_wake_model.py" "$work/source"
 mkdir -p app/src/main/res/raw
 echo '<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/joy_tutorial,@raw/joy_tutorial_en" />' > app/src/main/res/raw/joy_keep.xml
-./gradlew --no-daemon --console=plain :app:testReleaseUnitTest :app:assembleRelease
+./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:assembleRelease
 apk=app/build/outputs/apk/release/app-release.apk
 tools="$ANDROID_HOME/build-tools/37.0.0"
 "$tools/apksigner" verify --verbose --print-certs "$apk" > "$work/cert"
@@ -28,7 +28,7 @@ grep -qi "certificate SHA-256 digest: ${JOY_CERT_SHA256}$" "$work/cert"
 grep -Fq "name='inc.fun.joyride.guarded.orange' versionCode='43' versionName='0.6.7'" "$work/manifest"
 if grep -q 'application-debuggable' "$work/manifest"; then exit 1; fi
 "$tools/aapt2" dump resources "$apk" > "$work/resources"
-grep -q 'raw/joy_tutorial' "$work/resources"
+grep -q 'raw/joy_tutorial_en' "$work/resources"
 unzip -tq "$apk"
 cp "$apk" "$here/Joyride-Orange-0.6.7-release.apk"
 sha256sum "$here/Joyride-Orange-0.6.7-release.apk"
