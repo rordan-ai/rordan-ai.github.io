@@ -1,16 +1,28 @@
 # Joyride Orange · Joy לאנדרואיד
 
-**Joy מאפשרת לפתוח אפליקציות ולבצע בהן פעולות בקול במכשירי Android 14 ומעלה עם מעבד ARM64.** בחשבונות עם גישה ל־Skydive של ChatGPT, ג׳וי משתמשת ביכולות האלה כדי להבין מה מוצג על המסך ולפעול לפי מה שאתם אומרים.
+**״פתח את וייז״. זה כל מה שצריך להגיד.**
 
-אמרו ״פתח את וייז״, ״גלול למטה״ או ״הקרא לי את ההודעה שעל המסך״. במקום לחפש כפתורים ולעבור בין תפריטים, אפשר לתת פקודה קצרה וג׳וי תנסה לבצע את הפעולה עבורכם. היא יכולה לפעול באפליקציות שלא חסמתם, בהתאם למה שנגיש במסך. מהירות התגובה תלויה במנוע, בחיבור לרשת ובמשימה.
+עם ג׳וי, פקודה קולית אחת יכולה לחסוך לכם סדרה של לחיצות. אמרו ״גלול למטה״ או ״הקרא לי את ההודעה שעל המסך״ וגלו כמה מהר אפשר לעבור מדיבור לביצוע, בלי לחפש את הכפתור הבא.
 
-**Joy lets you open and control apps by voice on ARM64 devices running Android 14 or later.** For eligible ChatGPT accounts, Joy uses Skydive to understand what’s on screen and act on your spoken instructions.
+ג׳וי משתמשת ביכולות Skydive של ChatGPT כדי להבין מה מופיע על המסך ולפעול עבורכם באפליקציות שבחרתם להשאיר פתוחות לגישה.
 
-Say “Open Waze”, “Scroll down” or “Read the message on screen”. A short voice command can save you several taps. Joy can work in apps you haven’t blocked, depending on what’s accessible on screen. Response time varies with the AI provider, connection and task.
+**“Open Waze.” Just say the word.**
+
+With Joy, one voice command can save you a string of taps. Say “Scroll down” or “Read the message on screen” and see how quickly you can get things done without hunting for the next button.
+
+Joy uses ChatGPT’s Skydive capabilities to understand what’s on screen and act for you in the apps you leave accessible.
+
+**תודה מיוחדת ל־Thomas Dimson ולכל מי שתרמו לפיתוח [Joyride המקורי ב־GitHub](https://github.com/fundotinc/joyride)**, שעליו מבוססת גרסת Orange.
+
+**Special thanks to Thomas Dimson and the contributors to [fundotinc/joyride](https://github.com/fundotinc/joyride)**, the original project behind Joyride Orange.
 
 **[הורדת APK חתום · Download Joyride Orange 0.6.8 for Android](https://github.com/rordan-ai/rordan-ai.github.io/releases/download/joyride-v0.6.8/Joyride-Orange-0.6.8-release.apk?download=1)**
 
 Android 14+ · ARM64 · 153.3 MB · [SHA-256](https://github.com/rordan-ai/rordan-ai.github.io/releases/download/joyride-v0.6.8/SHA256SUMS.txt)
+
+השימוש ב־Skydive דורש חשבון עם גישה לשירות. זמינות הפעולות ומהירות הביצוע משתנות לפי האפליקציה, המנוע והחיבור לרשת.
+
+Skydive requires an eligible account. Available actions and speed vary by app, AI provider and connection.
 
 גרסת בדיקה חתומה. אפשר לעדכן מעל 0.6.7 החתומה. בהתקנה ראשונה או במעבר מגרסת Debug הגדירו חסימות לפני השיחה הראשונה. השאירו את Play Protect פעיל ועצרו אם ההתקנה נחסמת. החתימה אינה אישור בטיחות. 80 בדיקות יחידה עברו בגרסת Debug. קובץ ההפצה לא נבדק על מכשיר פיזי.
 
@@ -68,6 +80,8 @@ Download this branch and enter [source](https://github.com/rordan-ai/rordan-ai.g
 
 [Upstream MIT license](source/LICENSE-upstream.txt) · [Dependency notices](source/app/src/main/assets/licenses/NOTICE.txt) · [Hebrew voice license](source/app/src/main/assets/voice/NOTICE.txt)
 
-### Credits
+### קרדיטים · Credits
+
+[Original Joyride project · הפרויקט המקורי](https://github.com/fundotinc/joyride) · Copyright © 2026 Thomas Dimson and contributors · [MIT License](source/LICENSE-upstream.txt)
 
 Samsung recordings edited for privacy. Hebrew narration and captions provided by the project owner. English narration uses CMU Flite SLT.
