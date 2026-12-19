@@ -1,23 +1,47 @@
-# SHLISHUK
+# Joyride Orange · Joy לאנדרואיד
 
-Back office and preview page for weekly deals landing pages.
+**[סרטון בעברית](Joyride-Guide-HE.mp4?raw=true) · [מדריך בעברית](Joyride-Guide-HE.md) · [English video](Joyride-Guide-EN.mp4?raw=true) · [English guide](Joyride-Guide-EN.md)**
 
-## Current Scope
+[כתוביות בעברית](Joyride-Guide-HE.srt) · [English captions](Joyride-Guide-EN.srt)
 
-- Admin panel for uploading one hero image.
-- Admin panel for uploading offer images.
-- Offer images render one below another by upload order.
-- Draft data is stored in browser `localStorage` for now.
+## מה אפשר לעשות עם Joy?
 
-## Commands
+Joy מאפשרת לדבר עם עוזר בזמן שהוא רואה את חלון האפליקציה הפעילה ויכול לפעול בו. אפשר לנסות ״פתח את המחשבון״, ״חשב שבע כפול שמונה״ או ״הקרא את הטקסט שמופיע במסך״. ההצלחה תלויה במנוע, בשפה ובמה שנגיש בחלון. זו גרסת ניסוי עצמאית המבוססת על [Joyride](https://github.com/fundotinc/joyride). אין כאן קובץ התקנה או גרסה חתומה.
 
-```bash
-npm install
-npm run dev
-npm run build
-npm run lint
-```
+**חשוב לפני התחלת שיחה** — אפליקציות שלא חסמתם זמינות כברירת מחדל. חסמו קודם יישומים רגישים. תמונות חלון ושמע או תמליל עשויים להגיע לספק שבחרתם, ופעולות עשויות להתבצע ללא אישור נוסף. מידע שמופיע בתוך חלון מותר עשוי להיחשף גם אם מקורו באפליקציה חסומה.
 
-## Production Note
+### מה קיים בקוד של גרסת הניסוי 0.6.6
 
-Before production, connect image persistence to real storage and admin access control.
+- הממשק המקורי וחיבור ChatGPT דרך Skydive לחשבונות מתאימים. אפשר להפעיל שיחה מהאפליקציה ולהוסיף קיצור דרך או אריח הגדרות מהירות.
+- שיחה רציפה ב־Gemini Live עם בחירת קול, אפשרות להשתקה ותמלול כשהספק מחזיר טקסט. השתקה משאירה את השיתוף פעיל.
+- Gemini רגיל, Claude, OpenRouter ו־Ollama מקומי עם מודל ראייה תואם. במצבים אלה Android מתמלל עברית ועד חמישה צעדים מתבצעים לכל פקודה. גם עם שרת מקומי התמלול עשוי להשתמש ברשת.
+- כניסה נפרדת לכל ספק, שמירת מפתחות מוצפנת במכשיר ואפשרות למחיקתם. שימוש בשירותים עשוי לעלות כסף. אין מעבר אוטומטי לספק אחר במקרה של תקלה.
+- פתיחת אפליקציה, לחיצה, גלילה, גרירה, הקלדה וחזרה בהתאם למנוע. הקראת טקסט מקומית בעברית או בקול של Android ומשוב קולי לפי הגדרות הספק. אין הבטחה להקראת כל הודעה או לביצוע כל פקודה.
+- רשימת חסימות עם חיפוש, סמלים ושמירה. בדיקת החלון לפני שיתוף ופעולה, הגבלת חלונות מערכת ושדות סיסמה מזוהים. החסימה חלה על גישת העוזר ואינה מונעת פתיחה של יישום בטלפון.
+- חיווי נגישות וקישור להגדרות, ניסיון לסגור את וילון ההתראות אם נפתח בגרירה של Joy, ועצירת שיחה דרך הכפתור האדום, התראה או נעילת המסך. שיחה מוגבלת לעשר דקות.
+- השכמה ניסיונית במילים Hey Joy או בשם מתוך 11 אפשרויות. ניתן לבחור את Joy כעוזר מערכת. ההמתנה המקומית מוגבלת לשעה, עם התראה ומוני שמע לבדיקת מסך כבוי. נדרשים פתיחת נעילה ואישור שיתוף. אין האזנה בטלפון כבוי לחלוטין.
+
+**בטיוטת 0.6.7** נוספו מדריך בתוך האפליקציה ונגן מקומי. הגרסה טרם פורסמה. התמיכה בספקים ובהשכמה דורשת בדיקה בכל מכשיר וחשבון.
+
+## What can Joy do?
+
+Joy is an experimental Android voice assistant based on [Joyride](https://github.com/fundotinc/joyride). It can see the active app window and act on spoken requests. Try “Open the calculator”, “Calculate seven times eight” or “Read the text on this screen”. Results depend on the provider, language and accessible content. This independent project is unaffiliated with OpenAI. This page contains documentation only, with no APK or signed release.
+
+**Before sharing**, block sensitive apps. Unchecked and newly installed apps are generally accessible. Your provider may receive audio or transcripts and window images. Actions may run without another confirmation. Private content in an allowed window can still be visible.
+
+### Features in the 0.6.6 test code
+
+- Original Joyride interface and ChatGPT via Skydive for eligible accounts, with home screen and Quick Settings options.
+- Continuous Gemini Live audio, voice selection, mute and captions when the provider returns a transcript. Muting replies leaves sharing active.
+- Standard Gemini, Claude, OpenRouter and local Ollama with a compatible vision model. These modes use Android Hebrew recognition and up to five steps per request. Speech recognition may use the network even with Ollama.
+- Provider-specific credentials, encrypted device storage and key removal. Providers may charge for use. There is no automatic provider fallback.
+- Launch, tap, scroll, drag, type and go back where supported. Local Hebrew or Android text readout and provider-dependent voice feedback. Individual messages and actions may be unavailable.
+- Searchable blocklist with icons and saved choices. Window checks restrict system screens and detected password fields. Blocking limits Joy’s access and does not prevent an app from opening.
+- Accessibility status and settings shortcut. Joy tries once to close the notification shade after an unintended pull. Stop with the red button, notification or screen lock. Sessions last up to ten minutes.
+- Experimental local wake detection with Hey Joy or one of eleven names, optional Android assistant role, visible notification and screen-off audio counters. Standby lasts up to an hour. Unlock and confirm sharing after detection. A powered-off phone cannot listen.
+
+**0.6.7 draft** adds an in-app guide and local video player. It has not been released. Hardware and provider compatibility still need testing.
+
+### Credits
+
+Screen recordings from Samsung, edited with synthetic narration. Hebrew audio uses [Meta MMS Hebrew](https://huggingface.co/facebook/mms-tts-heb) under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), with pacing and gain adjustments for this noncommercial tutorial. English audio uses CMU Flite, SLT voice. The Hebrew introduction also uses CMU Flite RMS for the product name. Original microphone audio was removed.

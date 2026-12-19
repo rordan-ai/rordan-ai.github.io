@@ -1,0 +1,125 @@
+1
+00:00:00,000 --> 00:00:03,250
+Welcome to Joy.
+Let's get started.
+
+2
+00:00:03,250 --> 00:00:07,550
+Only open the installer if you
+know and trust its source.
+
+3
+00:00:07,550 --> 00:00:13,050
+Tap Install the first time.
+If Joy is installed, you'll see Update.
+
+4
+00:00:13,050 --> 00:00:18,600
+If a security warning appears, stop.
+Keep Google Play Protect on.
+
+5
+00:00:18,600 --> 00:00:23,150
+The first time you open Joy,
+drag the blue dot to unwrap it.
+
+6
+00:00:23,150 --> 00:00:28,000
+Choose how to connect.
+Here, we'll sign in with ChatGPT.
+
+7
+00:00:28,000 --> 00:00:33,250
+Press and hold the Joy icon.
+Open App info, then Permissions.
+
+8
+00:00:33,250 --> 00:00:36,900
+Under Permissions,
+select Microphone.
+
+9
+00:00:36,900 --> 00:00:41,000
+Allow microphone access
+only while using the app.
+
+10
+00:00:41,000 --> 00:00:44,950
+Look for the three dots at
+the top of the App info screen.
+
+11
+00:00:44,950 --> 00:00:50,950
+If access is restricted, check why.
+Only grant access you understand.
+
+12
+00:00:50,950 --> 00:00:55,600
+On Samsung, open Accessibility
+and choose Installed apps.
+
+13
+00:00:55,600 --> 00:00:58,900
+Select the version of Joy
+that you installed.
+
+14
+00:00:58,900 --> 00:01:03,700
+The accessibility service can read
+your screen and act on your behalf.
+
+15
+00:01:03,700 --> 00:01:08,850
+The top switch controls the service.
+The lower one is just a shortcut.
+
+16
+00:01:08,850 --> 00:01:12,700
+Go back to Joy and tap the menu
+in the upper corner.
+
+17
+00:01:12,700 --> 00:01:16,450
+Before your first session,
+choose Blocked apps.
+
+18
+00:01:16,450 --> 00:01:21,750
+Find a sensitive app, like your bank.
+Check the box next to it.
+
+19
+00:01:21,750 --> 00:01:26,000
+Tap Save. Apps you leave unchecked
+remain accessible.
+
+20
+00:01:26,000 --> 00:01:31,250
+In the menu, you can switch models,
+change the voice or mute it.
+
+21
+00:01:31,250 --> 00:01:34,800
+When you're ready,
+tap the blue Start button.
+
+22
+00:01:34,800 --> 00:01:39,400
+Audio and images of the active window
+may go to your chosen provider.
+
+23
+00:01:39,400 --> 00:01:44,250
+Review the blocked app count.
+Confirm only if you agree to share.
+
+24
+00:01:44,250 --> 00:01:48,800
+Once connected, try saying,
+“Open the calculator.”
+
+25
+00:01:48,800 --> 00:01:53,300
+To stop sharing, return to Joy
+and tap the red Stop button.
+
