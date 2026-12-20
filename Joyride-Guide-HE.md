@@ -1,5 +1,9 @@
 # מדריך התקנה והפעלה של Joy לאנדרואיד
 
+## 📥 [לחצו כאן להורדת Joyride Orange 0.6.9 לאנדרואיד (APK)](https://github.com/rordan-ai/rordan-ai.github.io/releases/download/joyride-v0.6.9/Joyride-Orange-0.6.9-release.apk)
+
+Android 14+ · ARM64 · 142.2 MB · [SHA-256](https://github.com/rordan-ai/rordan-ai.github.io/releases/download/joyride-v0.6.9/SHA256SUMS.txt)
+
 [לצפייה בסרטון](Joyride-Guide-HE.mp4?raw=true) · [כתוביות](Joyride-Guide-HE.srt) · [English](Joyride-Guide-EN.md)
 
 ההדגמה צולמה בסמסונג בגרסאות 0.6.3 ו־0.6.6. ייתכנו הבדלים בין המכשירים. הפקודה לפתיחת המחשבון היא דוגמה להתנסות. ביצוע הפקודה אינו מוצג בסרטון.
