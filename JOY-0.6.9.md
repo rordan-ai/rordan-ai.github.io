@@ -1,8 +1,12 @@
 # Joyride Orange 0.6.9 · Android 14+ ARM64
 
+בגרסה הזו אפשר להשתיק את המיקרופון בזמן ביצוע פקודה, לבחור את מקור השמע ולהפעיל את ההמתנה ל־Hey Joy ברקע.
+
 ## 📥 [לחצו כאן להורדת Joyride Orange 0.6.9 לאנדרואיד (APK)](https://github.com/rordan-ai/rordan-ai.github.io/releases/download/joyride-v0.6.9/Joyride-Orange-0.6.9-release.apk)
 
 Android 14+ · ARM64 · 142.2 MB · [SHA-256](https://github.com/rordan-ai/rordan-ai.github.io/releases/download/joyride-v0.6.9/SHA256SUMS.txt)
+
+[מדריך התקנה והפעלה בעברית](Joyride-Guide-HE.md)
 
 ## מיקרופון בזמן שיחה עם ChatGPT
 לאחר החיבור ל־Skydive מופיע מיקרופון ירוק. לחצו אחרי הפקודה כדי להפסיק את הקלט. כשהמיקרופון אדום עם קו אלכסוני לא נשלח שמע מהסביבה. לחצו שוב כדי לתת הוראה חדשה. אפשר לגרור את הכפתור. ההשתקה אינה מבטלת פקודה, אינה עוצרת שיתוף מסך ואינה משתיקה את הפלט. לעצירה מלאה לחצו על התראת השיתוף. ההשתקה מתאפסת בשיחה חדשה.
@@ -17,4 +21,12 @@ Android 14+ · ARM64 · 142.2 MB · [SHA-256](https://github.com/rordan-ai/rorda
 - תנו פקודה ואז השתיקו ל־20 שניות. בדקו שהפקודה מתבצעת, שהשמע החוזר נשמע ושדיבור ליד המכשיר לא מפעיל פעולה.
 - החזירו את הקלט ותנו הוראה באותה שיחה. בדקו גרירה, סיבוב מסך וסגירת הכפתור בסיום.
 - בדקו השכמה מתוך יישום אחר, עם עוזר ברירת מחדל ובלעדיו. ודאו שאין שיתוף לפני אישור.
-- בדקו התקנה מעל 0.6.9 עם אותו אישור חתימה.
+- בדקו התקנה מעל 0.6.8 עם אותו אישור חתימה.
+
+## קרדיטים
+
+**תודה מיוחדת ל־Thomas Dimson ולכל מי שתרמו לפיתוח [Joyride המקורי ב־GitHub](https://github.com/fundotinc/joyride)**, שעליו מבוססת גרסת Orange.
+
+הקריינות והכתוביות בעברית באדיבות בעל הפרויקט. צילומי המסך ממכשיר Samsung נערכו לשמירה על הפרטיות.
+
+[Upstream MIT license](source/LICENSE-upstream.txt) · [Dependency notices](source/app/src/main/assets/licenses/NOTICE.txt) · [Hebrew voice license](source/app/src/main/assets/voice/NOTICE.txt)
