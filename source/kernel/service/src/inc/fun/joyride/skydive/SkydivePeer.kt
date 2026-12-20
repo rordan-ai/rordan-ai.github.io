@@ -78,6 +78,26 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
         }
     }
 
+    // Serialize capture changes with activation and teardown on the peer worker.
+    fun muteInput(off: Boolean, applied: () -> Unit) {
+        scope.launch {
+            if (closed || !live) return@launch
+            try {
+                if (off) {
+                    check(mic!!.setEnabled(false))
+                    pc!!.setAudioRecording(false)
+                } else {
+                    pulse.tick(SystemClock.elapsedRealtime())
+                    pc!!.setAudioRecording(true)
+                    check(mic!!.setEnabled(true))
+                }
+                pulse.setPaused(off, SystemClock.elapsedRealtime())
+                main.post { if (!closed) applied() }
+            } catch (_: Exception) {
+                finish("שינוי מצב המיקרופון נכשל. השיחה נסגרה")
+            }
+        }
+    }
     private val pulse = MicPulse()
     private fun monitorMic() {
         scope.launch {
@@ -144,7 +164,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                     tcpCandidatePolicy = TcpCandidatePolicy.DISABLED
                 }, events))
                 pc = peer
-                peer.setAudioPlayout(voice && !owner.getSharedPreferences("setup",0).getBoolean("muteSky",false))
+                peer.setAudioPlayout(voice && SkyAudio.mode(owner.getSharedPreferences("setup",0)) == SkyAudio.DIRECT)
                 peer.setAudioRecording(false)
                 if (voice) {
                     val source = f.createAudioSource(MediaConstraints()).also { audio = it }

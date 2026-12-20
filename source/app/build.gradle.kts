@@ -12,8 +12,8 @@ android {
         applicationId = "inc.fun.joyride.guarded.orange"
         minSdk = 34
         targetSdk = 37
-        versionCode = 44
-        versionName = "0.6.8"
+        versionCode = 45
+        versionName = "0.6.9"
         ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

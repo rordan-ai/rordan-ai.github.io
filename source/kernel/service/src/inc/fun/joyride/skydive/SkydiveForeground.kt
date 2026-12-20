@@ -143,8 +143,8 @@ class SkydiveForeground : android.app.Service() {
         registerReceiver(locked, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
         try {
             val settings=getSharedPreferences("setup",MODE_PRIVATE)
-            if(selected!=Engine.LIVE && settings.getBoolean("spoken66",false) &&
-                (selected!=Engine.SKY || settings.getBoolean("skyRead",true))){
+            if(if(selected==Engine.SKY) SkyAudio.mode(settings)==SkyAudio.READ
+                else selected!=Engine.LIVE && settings.getBoolean("spoken66",false)){
                 speaker=inc.`fun`.joyride.HebrewSpeaker(this,settings.getBoolean("ttsNetwork",false)){}.also{it.init()}
             }
             blocked=GuardList.blocked(this)
@@ -167,10 +167,31 @@ class SkydiveForeground : android.app.Service() {
         return START_NOT_STICKY
     }
 
+    private var bubble: MicBubble? = null
+
+    internal fun onMicControl(x:Int,y:Int) = bubble?.covers(x,y) == true
+
     fun connected(voice: Boolean) {
         if (active !== this) return
         main.removeCallbacks(deadline)
         controls?.connected(voice)
+        val sky = peer
+        if (voice && sky != null && bubble == null) {
+            try {
+                bubble = MicBubble(ax) { off ->
+                    if (active === this) sky.muteInput(off) {
+                        if (active === this) {
+                            bubble?.update(off)
+                            MainActivity.update(if(off) "המיקרופון מושתק · השיתוף ממשיך" else getString(R.string.listening))
+                        }
+                    }
+                }
+                bubble!!.show()
+            } catch (_: Exception) {
+                end("לא ניתן להציג את כפתור המיקרופון")
+                return
+            }
+        }
         MainActivity.update(getString(if (voice) R.string.listening else R.string.working))
         observe()
         Log.i("Joyride", "Connected in ${SystemClock.elapsedRealtime()-start} ms")
@@ -264,6 +285,8 @@ class SkydiveForeground : android.app.Service() {
     fun end(reason: String? = null, timedOut: Boolean = false, accessDenied: Boolean = false) {
         if (active !== this) return
         current.value = null
+        bubble?.close()
+        bubble=null
         ax.clearBinding()
         generation = -1
         main.removeCallbacksAndMessages(null)

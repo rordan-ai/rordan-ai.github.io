@@ -67,7 +67,7 @@ class HeyJoy:Service(){
                 check(mic.recordingState==AudioRecord.RECORDSTATE_RECORDING)
                 main.post{if(active){
                     message="מוכן · אמרו ${phrase(this)}"
-                    nm.notify(641,note("מקשיב גם במסך כבוי · לחיצה לעצירה"))
+                    nm.notify(641,note("ממתין ל־${phrase(this)} ברקע · לחיצה לעצירה"))
                 }}
                 while(usable()){
                     val n=mic.read(buf,0,buf.size)
@@ -94,7 +94,7 @@ class HeyJoy:Service(){
         JoyPhraseService.complete(true,name(this))
         val pending=PendingIntent.getActivity(this,642,Intent(this,WakePrompt::class.java),PendingIntent.FLAG_IMMUTABLE)
         val n=Notification.Builder(this,"joyhit").setSmallIcon(R.drawable.notification_cursor)
-            .setContentTitle("שמעתי ${phrase(this)}").setContentText("לחצו לפתיחה · נדרשת פתיחת נעילה")
+            .setContentTitle("שמעתי ${phrase(this)}").setContentText("לחצו לפתיחת ג׳וי ולאישור השיתוף")
             .setContentIntent(pending).setAutoCancel(true).setTimeoutAfter(60000)
             .setVisibility(Notification.VISIBILITY_PUBLIC).build()
         nm.notify(642,n)

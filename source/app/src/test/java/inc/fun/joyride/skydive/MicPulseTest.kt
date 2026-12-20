@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MicPulseTest {
+    @Test fun intentionalMuteAndResume() {
+        val p = MicPulse()
+        p.tick(1)
+        p.setPaused(true,200)
+        assertFalse(p.stalled(90000))
+        p.setPaused(false,90001)
+        assertFalse(p.stalled(102000))
+        assertTrue(p.stalled(102001))
+    }
     @Test fun missingAudio() {
         val p = MicPulse()
         p.tick(900)

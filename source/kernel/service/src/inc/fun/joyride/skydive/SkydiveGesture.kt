@@ -66,6 +66,8 @@ internal class SkydiveGesture(private val ax: SkydiveWindows, private val screen
         val x = p.optInt("x", p.optInt("from_x", -1)) * sx
         val y = p.optInt("y", p.optInt("from_y", -1)) * sy
         if (!screen.contains(x.toInt(), y.toInt())) return done(false)
+        if (SkydiveForeground.active?.onMicControl(x.toInt(),y.toInt()) == true && held == null)
+            return done(false)
         val phase = p.optString("phase")
         val id = p.optLong("gesture_id", -1)
         val touch = held
