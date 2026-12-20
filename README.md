@@ -1,28 +1,24 @@
 # Joyride Orange · Joy לאנדרואיד
 
-## 📥 [לחצו כאן להורדת Joyride Orange 0.6.9 לאנדרואיד (APK)](https://github.com/rordan-ai/rordan-ai.github.io/releases/download/joyride-v0.6.9/Joyride-Orange-0.6.9-release.apk)
-
-Android 14+ · ARM64 · 142.2 MB · [SHA-256](https://github.com/rordan-ai/rordan-ai.github.io/releases/download/joyride-v0.6.9/SHA256SUMS.txt)
-
 **״פתח את וייז״. זה כל מה שצריך להגיד.**
 
 עם ג׳וי, פקודה קולית אחת יכולה לחסוך לכם סדרה של לחיצות. אמרו ״גלול למטה״ או ״הקרא לי את ההודעה שעל המסך״ וגלו כמה מהר אפשר לעבור מדיבור לביצוע, בלי לחפש את הכפתור הבא.
 
 ג׳וי משתמשת ביכולות Skydive של ChatGPT כדי להבין מה מופיע על המסך ולפעול עבורכם באפליקציות שבחרתם להשאיר פתוחות לגישה.
 
+## 📥 [לחצו כאן להורדת Joyride Orange 0.6.9 לאנדרואיד (APK)](https://github.com/rordan-ai/rordan-ai.github.io/releases/download/joyride-v0.6.9/Joyride-Orange-0.6.9-release.apk)
+
+Android 14+ · ARM64 · 142.2 MB · [SHA-256](https://github.com/rordan-ai/rordan-ai.github.io/releases/download/joyride-v0.6.9/SHA256SUMS.txt)
+
+**[סרטון בעברית עם קריינות וכתוביות](Joyride-Guide-HE.mp4?raw=true) · [מדריך בעברית](Joyride-Guide-HE.md) · [English video](Joyride-Guide-EN.mp4?raw=true) · [English guide](Joyride-Guide-EN.md)**
+
+[כתוביות בעברית](Joyride-Guide-HE.srt) · [English captions](Joyride-Guide-EN.srt)
+
 **“Open Waze.” Just say the word.**
 
 With Joy, one voice command can save you a string of taps. Say “Scroll down” or “Read the message on screen” and see how quickly you can get things done without hunting for the next button.
 
 Joy uses ChatGPT’s Skydive capabilities to understand what’s on screen and act for you in the apps you leave accessible.
-
-**תודה מיוחדת ל־Thomas Dimson ולכל מי שתרמו לפיתוח [Joyride המקורי ב־GitHub](https://github.com/fundotinc/joyride)**, שעליו מבוססת גרסת Orange.
-
-**Special thanks to Thomas Dimson and the contributors to [fundotinc/joyride](https://github.com/fundotinc/joyride)**, the original project behind Joyride Orange.
-
-
-
-
 
 השימוש ב־Skydive דורש חשבון עם גישה לשירות. זמינות הפעולות ומהירות הביצוע משתנות לפי האפליקציה, המנוע והחיבור לרשת.
 
@@ -31,10 +27,6 @@ Skydive requires an eligible account. Available actions and speed vary by app, A
 גרסת בדיקה חתומה. אפשר לעדכן מעל 0.6.8 החתומה. בהתקנה ראשונה או במעבר מגרסת Debug הגדירו חסימות לפני השיחה הראשונה. השאירו את Play Protect פעיל ועצרו אם ההתקנה נחסמת. החתימה אינה אישור בטיחות. 84 בדיקות יחידה עברו בגרסת Debug. קובץ ההפצה לא נבדק על מכשיר פיזי.
 
 Signed prerelease. Updates signed 0.6.8 in place. If installing fresh or moving from Debug, configure blocked apps before starting. Keep Play Protect enabled and stop if blocked. The signature does not certify safety. 84 Debug unit tests passed. The release APK has not been tested on physical hardware.
-
-**[סרטון בעברית עם קריינות וכתוביות](Joyride-Guide-HE.mp4?raw=true) · [מדריך בעברית](Joyride-Guide-HE.md) · [English video](Joyride-Guide-EN.mp4?raw=true) · [English guide](Joyride-Guide-EN.md)**
-
-[כתוביות בעברית](Joyride-Guide-HE.srt) · [English captions](Joyride-Guide-EN.srt)
 
 **[קוד המקור של 0.6.9 · Source code](https://github.com/rordan-ai/rordan-ai.github.io/tree/joyride-guide/source) · [הורדת הענף המלא · Download ZIP](https://github.com/rordan-ai/rordan-ai.github.io/archive/refs/heads/joyride-guide.zip)**
 
@@ -82,10 +74,14 @@ Joy is an experimental Android voice assistant based on [Joyride](https://github
 
 Download this branch and enter [source](https://github.com/rordan-ai/rordan-ai.github.io/tree/joyride-guide/source). The [build script](source/BUILD.sh) checks out [Joyride at 27703b0](https://github.com/fundotinc/joyride/tree/27703b048144f9b1b42c33e188bd7b03239a4fcb) and overlays the modified app and kernel. Use Linux, Git, curl, JDK 21, Android SDK 37.0 with Build Tools 36.0.0 and 37.0.0 and Python 3.11 with venv. Set JAVA_HOME and ANDROID_HOME, then run `bash BUILD.sh`. This downloads dependencies and voice models, runs unit tests and builds a debug APK. A release build was signed separately. No signing keys are included.
 
-[Upstream MIT license](source/LICENSE-upstream.txt) · [Dependency notices](source/app/src/main/assets/licenses/NOTICE.txt) · [Hebrew voice license](source/app/src/main/assets/voice/NOTICE.txt)
-
 ### קרדיטים · Credits
+
+**תודה מיוחדת ל־Thomas Dimson ולכל מי שתרמו לפיתוח [Joyride המקורי ב־GitHub](https://github.com/fundotinc/joyride)**, שעליו מבוססת גרסת Orange.
+
+**Special thanks to Thomas Dimson and the contributors to [fundotinc/joyride](https://github.com/fundotinc/joyride)**, the original project behind Joyride Orange.
 
 [Original Joyride project · הפרויקט המקורי](https://github.com/fundotinc/joyride) · Copyright © 2026 Thomas Dimson and contributors · [MIT License](source/LICENSE-upstream.txt)
 
 Samsung recordings edited for privacy. Hebrew narration and captions provided by the project owner. English narration uses CMU Flite SLT.
+
+[Upstream MIT license](source/LICENSE-upstream.txt) · [Dependency notices](source/app/src/main/assets/licenses/NOTICE.txt) · [Hebrew voice license](source/app/src/main/assets/voice/NOTICE.txt)
