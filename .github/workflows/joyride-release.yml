@@ -1,0 +1,24 @@
+name: Publish signed Joy 0.6.10
+on:
+  push:
+    branches: [joyride-publish-0610]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reassemble signed APK and verify exact digest
+        run: |
+          curl -fsSL --retry 3 https://github.com/rordan-ai/rordan-ai.github.io/releases/download/joyride-v0.6.9/Joyride-Orange-0.6.9-release.apk -o old.apk
+          python3 restore.py
+          sha256sum -c SHA256SUMS.txt
+      - name: Publish verified Android package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create joyride-v0.6.10 Joyride-Orange-0.6.10-release.apk SHA256SUMS.txt --target 5adef7a03273bdc235b7b32733853247d6a97a16 --title "Joyride Orange 0.6.10 · Android 14+ ARM64" --notes-file README.md --prerelease
