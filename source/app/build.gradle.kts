@@ -3,6 +3,7 @@ plugins { id("com.android.application") }
 android {
     namespace = "inc.fun.joyride"
     compileSdk = 37
+    buildFeatures { resValues = true }
     androidResources { noCompress += "onnx" }
     // F-Droid requires the APK signature block to omit Play dependency metadata.
     dependenciesInfo { includeInApk = false }
@@ -12,8 +13,9 @@ android {
         applicationId = "inc.fun.joyride.guarded.orange"
         minSdk = 34
         targetSdk = 37
-        versionCode = 45
-        versionName = "0.6.9"
+        versionCode = 46
+        versionName = "0.6.10"
+        resValue("string","joy_build",versionName!!)
         ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

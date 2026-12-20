@@ -20,8 +20,8 @@ internal fun Activity.guide(next: (() -> Unit)? = null): AlertDialog {
         setPadding(pad(20),pad(12),pad(20),pad(12))
     }
     for (english in listOf(false,true)) {
-        val name=if(english) "joy_tutorial_en" else "joy_tutorial"
-        if(resources.getIdentifier(name,"raw",packageName)==0) continue
+        val video=if(english) R.raw.joy_tutorial_en else R.raw.joy_tutorial
+        if(video==0) continue
         list.addView(Button(ctx).apply{
             isAllCaps=false
             text=if(english) "English video · Choose a chapter" else "סרטון בעברית · בחירת פרק"
@@ -87,7 +87,7 @@ class JoyTutorial:Activity(){
         super.onCreate(state)
         val english=intent.getBooleanExtra("english",false)
         val starts=if(english) intArrayOf(0,18600,28000,50950,68850,86000) else intArrayOf(0,25000,38650,68800,93500,118000)
-        val id=resources.getIdentifier(if(english)"joy_tutorial_en" else "joy_tutorial","raw",packageName)
+        val id=if(english) R.raw.joy_tutorial_en else R.raw.joy_tutorial
         if(id==0){finish();return}
         pos=state?.getInt("position")?:starts.getOrElse(intent.getIntExtra("chapter",0)){0}
         movie=VideoView(this)

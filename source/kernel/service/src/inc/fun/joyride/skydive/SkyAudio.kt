@@ -14,7 +14,15 @@ internal object SkyAudio {
         else -> SILENT
     }
 
-    fun mode(p:SharedPreferences) = resolve(p.getInt("skyAudio69",-1),
-        p.getBoolean("muteSky",false),
-        p.getBoolean("spoken66",false) && p.getBoolean("skyRead",true))
+    fun select(saved:Int,old:Int,android:Boolean):Int = when {
+        saved in 0..3 -> saved
+        old==SILENT -> 2
+        old==READ && android -> 1
+        else -> 0
+    }
+    fun preference(p:SharedPreferences)=select(p.getInt("voice610",-1),
+        resolve(p.getInt("skyAudio69",-1),p.getBoolean("muteSky",false),
+        p.getBoolean("spoken66",false) && p.getBoolean("skyRead",true)),p.getBoolean("ttsNetwork",false))
+    fun route(n:Int)=when(n){0,1->READ;3->DIRECT;else->SILENT}
+    fun mode(p:SharedPreferences)=route(preference(p))
 }

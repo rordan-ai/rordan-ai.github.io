@@ -11,7 +11,7 @@ import kotlin.math.abs
 internal class LocalVoice(context:Context) {
     private val app=context.applicationContext
     private val main=Handler(Looper.getMainLooper())
-    private val worker=Executors.newSingleThreadExecutor()
+    private companion object { val worker=Executors.newSingleThreadExecutor() }
     private val dictionary by lazy{JSONObject(app.assets.open("voice/vocab.json").bufferedReader().use{it.readText()})}
     private var session:OrtSession?=null
     @Volatile private var job=0
@@ -23,7 +23,7 @@ internal class LocalVoice(context:Context) {
             opt.setIntraOpNumThreads(2)
             opt.setInterOpNumThreads(1)
             app.assets.open("voice/hebrew.onnx").use{input->
-                val bytes=java.nio.ByteBuffer.allocateDirect(61000000)
+                val bytes=java.nio.ByteBuffer.allocateDirect(app.assets.openFd("voice/hebrew.onnx").use{it.length.toInt()})
                 val buf=ByteArray(65536)
                 while(true){val n=input.read(buf);if(n<0)break;bytes.put(buf,0,n)}
                 bytes.flip()
@@ -72,5 +72,5 @@ internal class LocalVoice(context:Context) {
         }
     }
     fun stop(){job++;runCatching{audio?.pause()}}
-    fun close(){if(closed)return;closed=true;stop();worker.execute{session?.close();session=null};worker.shutdown()}
+    fun close(){if(closed)return;closed=true;stop();worker.execute{runCatching{session?.close()};session=null}}
 }

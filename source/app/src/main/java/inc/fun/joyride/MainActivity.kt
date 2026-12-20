@@ -446,50 +446,100 @@ class MainActivity : ComponentActivity() {
     }
 
     private var sample:HebrewSpeaker?=null
+    private var clip:android.media.MediaPlayer?=null
+    private fun stopSample(){
+        val previous=sample
+        sample=null
+        runCatching { previous?.close() }
+        val old=clip
+        clip=null
+        runCatching { old?.release() }
+    }
     private fun feedbackSettings(){
         val pane=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL
             setPadding(dp(20),dp(8),dp(20),dp(8))
         }
-        val enabled=CheckBox(this).apply{text="הקראת טקסט בעברית · למנועים מלבד Skydive ו־Gemini Live";isChecked=setup.getBoolean("spoken66",false)}
-        val online=CheckBox(this).apply{text="להעדיף את מנוע Android במקום הקול המובנה · ייתכן עיבוד ברשת";isChecked=setup.getBoolean("ttsNetwork",false)}
+        val save=setup.edit()
+        fun label(line:String)=TextView(this).apply{text=line; pane.addView(this)}
+        fun choice(titles:List<String>,index:Int):RadioGroup {
+            val group=RadioGroup(this)
+            titles.forEach { title->group.addView(RadioButton(this).apply{id=View.generateViewId();text=title}) }
+            group.check(group.getChildAt(index).id)
+            pane.addView(group)
+            return group
+        }
         val audio=getSystemService(android.media.AudioManager::class.java)!!
         val stream=android.media.AudioManager.STREAM_MUSIC
-        val note=TextView(this).apply{text="עוצמת מדיה ${audio.getStreamVolume(stream)} מתוך ${audio.getStreamMaxVolume(stream)} · הקול יושמע ביציאת השמע הפעילה."}
-        pane.addView(TextView(this).apply{text="ChatGPT · מקור השמע בשיחה הבאה"})
-        val sky=Spinner(this).apply{
-            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
-                listOf("שמע ישיר מ־Skydive","הקראה מקומית של טקסט בלבד","ללא פלט קולי"))
-            setSelection(SkyAudio.mode(setup))
-        }
-        pane.addView(sky)
-        pane.addView(TextView(this).apply{
-            text="בשמע ישיר הקול נקבע על ידי השירות. אם אין שמע מהשירות, לא תופעל הקראה מקומית. הגדרות ההקראה והדוגמה למטה הן לטקסט בלבד."
-        })
-        pane.addView(enabled);pane.addView(online);pane.addView(note)
-        pane.addView(Button(this).apply{
-            text="דוגמת הקראה מקומית בלבד"
-            setOnClickListener{
-                sample?.close()
-                sample=HebrewSpeaker(this@MainActivity,online.isChecked){note.text=it}.also{
-                    it.init();it.say("פותח את המחשבון"){ok->note.text=if(ok)"ההשמעה הסתיימה · אם לא שמעתם, בדקו את עוצמת המדיה ואת חיבור האוזניות" else "ההשמעה נכשלה"}
+        label("עוצמת מדיה ${audio.getStreamVolume(stream)} מתוך ${audio.getStreamMaxVolume(stream)}")
+        val commit:()->Unit
+        if(engine==Engine.LIVE){
+            val voices=listOf("Kore","Puck","Aoede","Charon","Fenrir","Leda","Zephyr")
+            label("Gemini Live · הקול יישמע רק בשיחה מחוברת")
+            val voice=choice(voices,voices.indexOf(setup.getString("liveVoice","Kore")).coerceAtLeast(0))
+            val mute=CheckBox(this).apply{text="השתקת התשובות";isChecked=setup.getBoolean("muteLive",false)}
+            pane.addView(mute)
+            commit={save.putBoolean("muteLive",mute.isChecked).putString("liveVoice",voices[voice.indexOfChild(voice.findViewById<View>(voice.checkedRadioButtonId))]).apply()}
+        }else{
+            val sky=engine==Engine.SKY
+            label(if(sky)"ChatGPT · בחירת הקול לשיחה הבאה" else "הקראת תשובות בעברית")
+            val titles=mutableListOf("קול עברי מובנה · מומלץ","קול Android · ייתכן עיבוד ברשת","ללא משוב קולי")
+            if(sky)titles.add("שמע ישיר מ־Skydive")
+            val old=if(sky)SkyAudio.preference(setup) else if(!setup.getBoolean("spoken66",false))2 else if(setup.getBoolean("ttsNetwork",false))1 else 0
+            val group=choice(titles,old)
+            fun selection()=group.indexOfChild(group.findViewById<View>(group.checkedRadioButtonId))
+            val note=label("")
+            val test=Button(this)
+            pane.addView(test)
+            fun update(){
+                stopSample()
+                val n=selection()
+                test.visibility=if(n in 0..1)View.VISIBLE else View.GONE
+                test.isEnabled=true
+                test.text=if(n==1)"בדיקת קול Android" else "השמעת דוגמה של הקול המובנה"
+                note.text=when(n){
+                    0->"הקראה של טקסט שמתקבל מהשירות. קול עברי של Meta לשימוש לא מסחרי."
+                    1->"הדוגמה תשתמש במנוע הדיבור של הטלפון. אם אינו זמין בשיחה יופעל הקול המובנה."
+                    3->"השמע מגיע רק בשיחה חיה, אם השירות מחזיר קול. אין כאן דוגמה או בחירת דובר. למשוב בעברית בחרו בקול המובנה."
+                    else->"התשובות לא יושמעו. בחירה זו אינה משתיקה את המיקרופון."
                 }
             }
-        })
-
-        pane.addView(TextView(this).apply{text="קול עברי מקומי מאת Meta · לשימוש לא מסחרי. ב־Gemini Live הקול מגיע ישירות מ־Google."})
-        val mute=CheckBox(this).apply{text="השתקת תשובות קוליות של Gemini Live";isChecked=setup.getBoolean("muteLive",false)}
-        val voices=listOf("Kore","Puck","Aoede","Charon","Fenrir","Leda","Zephyr")
-        val voice=Spinner(this).apply{
-            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,voices)
-            setSelection(voices.indexOf(setup.getString("liveVoice","Kore")).coerceAtLeast(0))
+            group.setOnCheckedChangeListener{_,_->update()}
+            update()
+            test.setOnClickListener{
+                if(!test.isEnabled)return@setOnClickListener
+                test.isEnabled=false
+                note.text="טוען דוגמה…"
+                fun finish(ok:Boolean){
+                    stopSample()
+                    test.isEnabled=true
+                    note.text=if(ok)"ההשמעה הסתיימה" else "הקול שנבחר אינו זמין. נסו אפשרות אחרת."
+                }
+                try {
+                    if(selection()==0){
+                        val player=checkNotNull(android.media.MediaPlayer.create(this,R.raw.joy_preview))
+                        clip=player
+                        player.setOnCompletionListener{if(clip===it)finish(true)}
+                        player.setOnErrorListener{mp,_,_->if(clip===mp)finish(false);true}
+                        player.start()
+                    } else {
+                        val sp=HebrewSpeaker(this,true,{note.text=it},false)
+                        sample=sp
+                        sp.init()
+                        sp.say("שלום, זוהי דוגמה לקול של הטלפון"){ok->if(sample===sp)finish(ok)}
+                    }
+                }catch(_:Exception){finish(false)}
+            }
+            commit={
+                val n=selection()
+                if(sky)save.putInt("voice610",n)
+                else save.putBoolean("spoken66",n!=2).putBoolean("ttsNetwork",n==1)
+                save.apply()
+            }
         }
-        pane.addView(mute)
-        pane.addView(TextView(this).apply{text="בחירת קול ל־Gemini Live · ההשתקה מציגה כתוביות בלבד"})
-        pane.addView(voice)
         dialog=AlertDialog.Builder(this).setTitle("משוב קולי").setView(ScrollView(this).apply{addView(pane)})
-            .setPositiveButton("שמירה"){_,_->setup.edit().putInt("skyAudio69",sky.selectedItemPosition).putBoolean("spoken66",enabled.isChecked).putBoolean("ttsNetwork",online.isChecked).putBoolean("muteLive",mute.isChecked).putString("liveVoice",voice.selectedItem.toString()).apply()}
-            .setNegativeButton("ביטול",null).setOnDismissListener{sample?.close();sample=null}.show()
+            .setPositiveButton("שמירה"){_,_->commit()}
+            .setNegativeButton("ביטול",null).setOnDismissListener{stopSample()}.show()
     }
 
     private var pendingWake=false
@@ -555,7 +605,7 @@ class MainActivity : ComponentActivity() {
                 main.postDelayed(this,600)
             }
         }
-        dialog=AlertDialog.Builder(this).setTitle("Joy 0.6.9 · השכמה קולית")
+        dialog=AlertDialog.Builder(this).setTitle("Joy ${getString(R.string.joy_build)} · השכמה קולית")
             .setView(ScrollView(this).apply{addView(pane)}).setPositiveButton("סגירה",null)
             .setOnDismissListener{main.removeCallbacks(tick)}.show()
         tick.run()
@@ -657,7 +707,7 @@ class MainActivity : ComponentActivity() {
             else->"Android יתמלל פקודות ועשוי לשלוח שמע לרשת. התמליל ותמונות החלון הפעיל יועברו אל ${chosen.title}."+
                 (if(chosen.cloud)" ייתכן חיוב נפרד לכל שלב." else " ודאו שרק שרת מהימן פועל בכתובת המקומית.")
         }
-        dialog=AlertDialog.Builder(this).setTitle("Joy 0.6.9 · ${chosen.title}")
+        dialog=AlertDialog.Builder(this).setTitle("Joy ${getString(R.string.joy_build)} · ${chosen.title}")
             .setMessage("ברירת המחדל היא גישה לכל האפליקציות הרגילות, כולל חדשות. חסומות כרגע $n. אפשר לחסום בכל עת מחוץ לשיחה. $disclosure אפשר ללחוץ, להקליד ולבצע פעולות ללא אישור נוסף. תוכן שמוצג באפליקציה אחרת, למשל במסך הבית, עשוי להיחשף. לעצירה לחצו על ההתראה או חזרו ל־Joyride.")
             .setNegativeButton("ביטול"){_,_->refresh()}
             .setNeutralButton("רשימת חסימה"){_,_->editBlocks(true)}
@@ -673,7 +723,7 @@ class MainActivity : ComponentActivity() {
         if(live || isFinishing)return
         val picker=BlockPicker(this)
         dialog=AlertDialog.Builder(this)
-            .setTitle("Joy 0.6.9 · אפליקציות חסומות")
+            .setTitle("Joy ${getString(R.string.joy_build)} · אפליקציות חסומות")
             .setView(picker)
             .setOnDismissListener{picker.close()}
             .setNegativeButton("ביטול"){_,_->refresh()}
@@ -729,6 +779,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        if(sample!=null || clip!=null)dialog?.dismiss()
         main.removeCallbacks(reconnectTimeout)
         popup?.dismiss()
         offerWidget = false

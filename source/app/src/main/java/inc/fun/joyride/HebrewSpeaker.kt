@@ -5,7 +5,7 @@ import android.os.*
 import android.speech.tts.*
 import java.util.Locale
 
-internal class HebrewSpeaker(private val context:Context,private val allowNetwork:Boolean, private val display:(String)->Unit) {
+internal class HebrewSpeaker(private val context:Context,private val allowNetwork:Boolean, private val display:(String)->Unit, private val fallback:Boolean=true) {
     private val local=LocalVoice(context)
     private val main=Handler(Looper.getMainLooper())
     private var tts:TextToSpeech?=null
@@ -29,7 +29,7 @@ internal class HebrewSpeaker(private val context:Context,private val allowNetwor
         val id=++engineId
         runCatching{tts?.shutdown()}
         val listener=TextToSpeech.OnInitListener{code->main.post {
-            if(!closed && id==engineId)configure(code)
+            if(!closed && id==engineId)runCatching{configure(code)}.onFailure{unavailable()}
         }}
         try{tts=if(engine==null)TextToSpeech(context,listener) else TextToSpeech(context,listener,engine)}
         catch(_:Exception){unavailable()}
@@ -61,11 +61,17 @@ internal class HebrewSpeaker(private val context:Context,private val allowNetwor
     }
     private fun unavailable(){
         engineId++
+        if(!fallback){
+            state="failed";ready=false
+            if(busy)finish(serial.toString(),false)
+            return
+        }
         state="local";ready=false
         display("עובר להקראה המובנית בעברית")
         if(busy)queued?.let{offline(it)}
     }
     fun say(text:String,after:(Boolean)->Unit){
+        if(closed || state=="failed"){after(false);return}
         cancel()
         busy=true;done=after;queued=text
         val id=serial.toString()

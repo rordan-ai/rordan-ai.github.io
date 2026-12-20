@@ -92,7 +92,7 @@ class SkydiveForeground : android.app.Service() {
     internal fun tell(value:String) {
         if(active!==this)return
         controls?.announce(value.take(600))
-        speaker?.say(value.take(1000)){}
+        speaker?.say(value.take(1000)){ok->if(!ok && active===this)MainActivity.update("ההקראה נכשלה. נסו קול אחר במשוב קולי")}
     }
     internal fun externalDispatch(method:String,q:JSONObject,done:(Boolean)->Unit){
         if(external==null || w<=0 || h<=0)return done(false)
@@ -145,7 +145,8 @@ class SkydiveForeground : android.app.Service() {
             val settings=getSharedPreferences("setup",MODE_PRIVATE)
             if(if(selected==Engine.SKY) SkyAudio.mode(settings)==SkyAudio.READ
                 else selected!=Engine.LIVE && settings.getBoolean("spoken66",false)){
-                speaker=inc.`fun`.joyride.HebrewSpeaker(this,settings.getBoolean("ttsNetwork",false)){}.also{it.init()}
+                val androidVoice=if(selected==Engine.SKY)SkyAudio.preference(settings)==1 else settings.getBoolean("ttsNetwork",false)
+                speaker=inc.`fun`.joyride.HebrewSpeaker(this,androidVoice,{MainActivity.update(it)}).also{it.init()}
             }
             blocked=GuardList.blocked(this)
             permitted=GuardList.apps(this).map{it.first}.toSet()
@@ -175,6 +176,7 @@ class SkydiveForeground : android.app.Service() {
         if (active !== this) return
         main.removeCallbacks(deadline)
         controls?.connected(voice)
+        if(voice && peer!=null) speaker?.say("אני מקשיבה"){}
         val sky = peer
         if (voice && sky != null && bubble == null) {
             try {
@@ -220,7 +222,7 @@ class SkydiveForeground : android.app.Service() {
             peer?.resize(captureSize())
         }
         controls?.targetChanged(next != null)
-        if(target?.app!=next?.app)speaker?.cancel()
+        if(next==null || (peer==null && target?.app!=next.app))speaker?.cancel()
         target = next
         interruptInput()
     }
