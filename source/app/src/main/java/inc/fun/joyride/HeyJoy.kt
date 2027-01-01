@@ -119,11 +119,11 @@ class HeyJoy:Service(){
         JoyPhraseService.complete(true,name(this))
         val pending=PendingIntent.getActivity(this,642,Intent(this,WakePrompt::class.java),PendingIntent.FLAG_IMMUTABLE)
         val n=Notification.Builder(this,"joyhit").setSmallIcon(R.drawable.notification_cursor)
-            .setContentTitle("שמעתי ${phrase(this)}").setContentText("לחצו לפתיחת ג׳וי ולאישור השיתוף")
+            .setContentTitle("שמעתי ${phrase(this)}").setContentText("אם ג׳וי לא נפתחה, לחצו כאן")
             .setContentIntent(pending).setAutoCancel(true).setTimeoutAfter(60000)
             .setVisibility(Notification.VISIBILITY_PUBLIC).build()
         nm.notify(642,n)
-        message=if(JoyAssistant.show())"זוהה · נשלחה בקשה לעוזר" else "זוהה · לחצו על ההתראה"
+        message=if(JoyAssistant.show(fromDetector=true))"זוהה · נשלחה בקשה לעוזר" else "זוהה · לחצו על ההתראה"
     }
     override fun onDestroy(){
         active=false;running=false

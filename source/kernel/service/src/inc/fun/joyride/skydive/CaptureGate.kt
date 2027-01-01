@@ -39,3 +39,18 @@ internal class Once(private val callback:(Boolean)->Unit){
     }
 }
 internal fun localTranscript(type:String?)=type=="conversation.item.input_audio_transcription.completed"
+
+/** Only a recent local detection can request voice quick start. Never persist a ticket. */
+internal class WakeTicket{
+    private var value:String?=null
+    private var issued=0L
+    fun issue(now:Long):String{
+        issued=now
+        return java.util.UUID.randomUUID().toString().also{value=it}
+    }
+    fun consume(token:String?,now:Long):Boolean{
+        if(token==null || token!=value)return false
+        value=null
+        return now-issued in 0L..5000L
+    }
+}

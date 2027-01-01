@@ -80,4 +80,14 @@ class VoiceIntentTest {
         assertEquals("מדד הבורסה",VoiceIntent.onScreen("הכותרת של הפוסט של דורית בפייסבוק","com.facebook.katana",p))
         assertEquals("מדד הבורסה",VoiceIntent.onScreen("הכותרת על הבורסה","com.facebook.katana",p))
     }
+
+    @Test fun voiceQuickStartRequiresFreshLocalDetection(){
+        val ticket=WakeTicket()
+        assertFalse(ticket.consume(null,1))
+        val id=ticket.issue(10)
+        assertFalse(ticket.consume("other",11))
+        assertTrue(ticket.consume(id,100))
+        assertFalse(ticket.consume(id,101))
+        assertFalse(ticket.consume(ticket.issue(200),5201))
+    }
 }

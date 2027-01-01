@@ -118,8 +118,8 @@ class MainActivity : ComponentActivity() {
             setup.edit().remove("quickSky").apply()
             return
         }
-        dialog=AlertDialog.Builder(this).setTitle("הפעלה מיידית בכפתור הצד")
-            .setMessage("בהפעלת העוזר במחוות מערכת כשהטלפון פתוח, Joy תשתף מיד מיקרופון ותמונות חלון עם ChatGPT ותוכל לפעול ללא אישור נוסף. גם אפליקציות חדשות מותרות אם לא נחסמו. לחצו על ההתראה לעצירה. זיהוי קולי לבדו לא יתחיל שיתוף.")
+        dialog=AlertDialog.Builder(this).setTitle("הפעלה מיידית בכפתור הצד ובקול")
+            .setMessage("כשהטלפון פתוח ו־Joy היא העוזרת הראשית, לחיצה על כפתור הצד או זיהוי מילת ההשכמה בזמן המתנה יפעילו את Joy. בהפעלה, Joy תשתף מיד מיקרופון ותמונות חלון עם ChatGPT ותוכל לפעול ללא אישור נוסף. גם אפליקציות חדשות מותרות אם לא נחסמו. לחצו על ההתראה לעצירה. כל אדם ליד המכשיר או זיהוי שגוי עלולים להתחיל שיתוף.")
             .setNegativeButton("ביטול",null)
             .setNeutralButton("אפליקציות חסומות"){_,_->editBlocks(false)}
             .setPositiveButton("אישור והפעלה"){_,_->
@@ -609,7 +609,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(20),dp(10),dp(20),dp(8))
         }
         val info=TextView(this).apply{
-            text="בחרו שם ואמרו Hey ואחריו השם. ההמתנה מקומית עד שעה, גם במסך כבוי. המיקרופון גלוי בהתראה, ללא שמירת קול. הזיהוי מסיים המתנה ואינו פותח נעילה או מתחיל שיתוף. ייתכן שימוש מוגבר בסוללה."
+            text="בחרו שם ואמרו Hey ואחריו השם. ההמתנה מקומית עד שעה, גם במסך כבוי. המיקרופון גלוי בהתראה, ללא שמירת קול. הזיהוי מסיים המתנה. בהפעלה מיידית בטלפון פתוח הוא מתחיל שיתוף ושליטה. ייתכן שימוש מוגבר בסוללה."
             textSize=16f
         }
         pane.addView(info)
@@ -668,7 +668,7 @@ class MainActivity : ComponentActivity() {
         if (live || pendingStart || signing || popup != null) return
         val options = PopupMenu(this, anchor, Gravity.END, 0, R.style.InstantPopupMenu)
         options.menu.add("אפליקציות חסומות · ${GuardList.blocked(this).size}").setOnMenuItemClickListener{editBlocks(false);true}
-        if(engine==Engine.SKY)options.menu.add("הפעלה מיידית בכפתור הצד").apply{
+        if(engine==Engine.SKY)options.menu.add("הפעלה מיידית בכפתור הצד ובקול").apply{
             isCheckable=true
             isChecked=setup.getBoolean("quickSky",false)
             setOnMenuItemClickListener{quickSetting();true}
@@ -686,7 +686,7 @@ class MainActivity : ComponentActivity() {
                 val via=if(role.isRoleHeld(RoleManager.ROLE_ASSISTANT))
                     "לאחר זיהוי ייפתח העוזר." else "לאחר זיהוי לחצו על ההתראה. לפתיחה אוטומטית הגדירו את Joy כעוזר ברירת המחדל."
                 dialog=AlertDialog.Builder(this).setTitle("Hey Joy · האזנה ברקע")
-                    .setMessage("המיקרופון יאזין מקומית עד שעה גם מחוץ לאפליקציה. האזנה זו תחליף את שם ההשכמה ל־Joy. לעצירה לחצו על ההתראה. $via פתיחת נעילה ואישור שיתוף עדיין נדרשים.")
+                    .setMessage("המיקרופון יאזין מקומית עד שעה גם מחוץ לאפליקציה. האזנה זו תחליף את שם ההשכמה ל־Joy. לעצירה לחצו על ההתראה. $via הפעלה מיידית בטלפון פתוח מתחילה שיתוף ושליטה ללא לחיצה. בטלפון נעול נדרשת פתיחת נעילה.")
                     .setNegativeButton("ביטול",null)
                     .setPositiveButton("הפעלת האזנה"){_,_->
                         if(!HeyJoy.running && !live){

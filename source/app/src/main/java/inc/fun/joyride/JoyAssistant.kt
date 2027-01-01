@@ -11,14 +11,24 @@ import android.widget.*
 import android.view.*
 import inc.`fun`.joyride.skydive.SkydiveForeground
 
+import inc.`fun`.joyride.skydive.WakeTicket
+
 class JoyAssistant:VoiceInteractionService(){
     companion object {
         private var current:JoyAssistant?=null
-        fun show():Boolean{
+        private val wakeTicket=WakeTicket()
+        fun consume(token:String?)=wakeTicket.consume(token,SystemClock.elapsedRealtime())
+        fun show(fromDetector:Boolean=false):Boolean{
             val a=current?:return false
             return runCatching{
                 if(!a.getSystemService(RoleManager::class.java)!!.isRoleHeld(RoleManager.ROLE_ASSISTANT))return false
-                a.showSession(Bundle().apply{putBoolean("localWake",true)},0);true
+                val args=Bundle().apply{putBoolean("localWake",true)}
+                if(fromDetector && a.getSharedPreferences("setup",0).getBoolean("quickSky",false) &&
+                    a.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==false &&
+                    a.getSystemService(PowerManager::class.java)?.isInteractive==true){
+                    args.putString("wakeTicket",wakeTicket.issue(SystemClock.elapsedRealtime()))
+                }
+                a.showSession(args,0);true
             }.getOrDefault(false)
         }
     }
@@ -45,7 +55,12 @@ class JoySessionService:VoiceInteractionSessionService(){
             super.onShow(args,flags)
             val manual=args?.getBoolean("localWake")!=true &&
                 flags and (VoiceInteractionSession.SHOW_SOURCE_APPLICATION or VoiceInteractionSession.SHOW_SOURCE_ACTIVITY or VoiceInteractionSession.SHOW_SOURCE_NOTIFICATION)==0
-            if(manual && quick()){hide();return}
+            val detected=args?.getBoolean("localWake")==true && JoyAssistant.consume(args?.getString("wakeTicket"))
+            if((manual || detected) && quick()){
+                context.getSystemService(NotificationManager::class.java)?.cancel(642)
+                hide()
+                return
+            }
             openPrompt()
         }
         private fun quick():Boolean=runCatching{
