@@ -287,8 +287,8 @@ class MainActivity : ComponentActivity() {
                     signInError ?: "בחרו ChatGPT, Gemini Live, Gemini, Claude, OpenRouter או Ollama",
                     "בחירת חיבור")
             } else {
-                val title = "יש להפעיל נגישות עבור Joy 0.6.12"
                 val controls = getString(R.string.controls_name)
+                val title = "יש להפעיל נגישות עבור $controls"
                 if (controlsEnabled) view.show(title, "You can turn off $controls in Accessibility at any time.", "Continue")
                 else if (accessStep != AccessStep.INTRO)
                     view.showAccessHelp(accessStep == AccessStep.RETRY, ::openAppInfo, ::showAccessGuide, accessGuide)
@@ -428,7 +428,7 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
             accessStep = AccessStep.RETRY
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "Touch and hold Joyride, then tap App info.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "לחצו לחיצה ארוכה על סמל Joy ובחרו App info (ⓘ).", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -723,8 +723,12 @@ class MainActivity : ComponentActivity() {
                 true
             }
         }
-        step("פרטי היישום","App info",
-            "ודאו שהשם הוא $version. אם Android חסם את הפעלת הנגישות ואתם סומכים על מקור ההתקנה, פתחו את ⋮ ובחרו Allow restricted settings אם האפשרות מופיעה. אם אין חסימה, אין צורך לשנות דבר. חזרו ל־Joy עם Back.",
+        step("שחרור החסימה","שלוש נקודות ⋮",
+            "לחצו למטה על ״פתיחת App info״ וודאו שמופיע השם ${getString(R.string.app_name)}.\n\n" +
+            "1. לחצו על שלוש הנקודות ⋮ בחלק העליון של המסך.\n\n" +
+            "2. בחרו ״Allow restricted settings״ (התרת הגדרות מוגבלות) כדי לשחרר את החסימה. אשרו רק אם אתם סומכים על מקור ההתקנה.\n\n" +
+            "3. חזרו ל־Joy והמשיכו לשלב 2, ״נגישות״.\n\n" +
+            "לא רואים את שלוש הנקודות או את האפשרות? המשיכו לשלב 2. אם Android חוסם את הפעלת הנגישות, חזרו לשלב הזה.",
             "פתיחת App info"){openAppInfo()}
         step("נגישות",if(connected)"מחוברת" else if(controlsEnabled)"ממתינה לחיבור" else "כבויה",
             "ב־Accessibility פתחו Installed apps ובחרו $version. הפעילו את המתג הראשי של השירות ואשרו רק אם אתם מסכימים לצפייה בחלון ולשליטה בו. המתג Shortcut הוא קיצור דרך בלבד. אם השירות כבר פועל, השאירו אותו פעיל.",
@@ -1017,3 +1021,4 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+

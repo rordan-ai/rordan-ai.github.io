@@ -24,4 +24,4 @@ for k in ("VoiceIntentTest","WakeGuardTest"):
 PY
 apk=app/build/outputs/apk/debug/app-debug.apk
 "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$apk"
-cp "$apk" "$here/Joyride-Orange-0.6.14.apk"
+cp "$apk" "$here/Joyride-Orange-0.6.15.apk"

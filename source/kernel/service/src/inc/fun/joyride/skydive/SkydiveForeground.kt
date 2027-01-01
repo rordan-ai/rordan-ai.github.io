@@ -94,7 +94,14 @@ class SkydiveForeground : android.app.Service() {
         return runCatching{ax.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));true}.getOrDefault(false)
     }
     private var speaker:inc.`fun`.joyride.HebrewSpeaker?=null
-    internal fun speaking()=speaker?.busy==true
+    internal fun speaking()=reading || speaker?.busy==true || azure?.busy==true
+    private fun voiced()=speaker!=null || azure!=null
+    private var protectUntil=0L
+    private fun protectedRead()=reading || SystemClock.elapsedRealtime()<protectUntil
+    private fun endRead(){
+        reading=false
+        protectUntil=SystemClock.elapsedRealtime()+900L
+    }
     private fun direct()=peer!=null && SkyAudio.mode(getSharedPreferences("setup",0))==SkyAudio.DIRECT
     private var reading=false
     @Volatile internal var azure:AzureSpeech?=null
@@ -102,7 +109,7 @@ class SkydiveForeground : android.app.Service() {
     private var lastFeedback=-10000L
     private var lastWaze=-10000L
     private fun acknowledge(reply:String){
-        if(reading || direct())return
+        if(protectedRead() || direct())return
         val now=SystemClock.elapsedRealtime()
         if(reply==lastSpoken && now-lastFeedback<3000L)return
         if(reply.contains("וייז")){
@@ -128,23 +135,35 @@ class SkydiveForeground : android.app.Service() {
     @Volatile internal var windowEpoch=0L
         private set
     internal fun speechSamples(bytes:ByteArray,rate:Int,channels:Int){
-        if(speaking())return
+        if(reading || speaker?.busy==true)return
         val epoch=windowEpoch
-        azure?.samples(bytes,rate,channels){if(active===this && (epoch==windowEpoch || VoiceIntent.read(it)==null))command(it)}
+        azure?.samples(bytes,rate,channels){
+            if(active===this){
+                if(VoiceIntent.read(it)!=null)handleRead(it,epoch) else command(it)
+            }
+        }
     }
     internal fun transcript(text:String,expected:Long?){
         if(active!==this || direct())return
-        if(azure==null && VoiceIntent.read(text)!=null && expected!=windowEpoch){
-            if(!reading)speak("החלון השתנה או לא זוהה בזמן הדיבור. בקשו שוב כשהתוכן מוצג")
-            return
+        if(azure==null) {
+            if(!handleRead(text,expected))command(text)
+        }else if(VoiceIntent.read(text)==null)VoiceIntent.feedback(text)?.let{acknowledge(it)}
+    }
+    internal fun handleRead(text:String,expected:Long?):Boolean{
+        val req=VoiceIntent.read(text)?:return false
+        if(active!==this || !voiced() || direct() || reading)return true
+        protectUntil=SystemClock.elapsedRealtime()+1800L
+        if(expected==null || expected!=windowEpoch){
+            speak("המסך השתנה או לא זוהה בזמן הדיבור. בקשו שוב כשהתוכן מוצג")
+            return true
         }
-        if(azure==null)command(text)
-        else if(VoiceIntent.read(text)==null)VoiceIntent.feedback(text)?.let{acknowledge(it)}
+        readScreen(req)
+        return true
     }
     internal fun command(text:String){
         if(active!==this || direct() || (speaker==null && azure==null))return
-        val req=VoiceIntent.read(text)
-        if(req!=null){readScreen(req);return}
+        if(handleRead(text,windowEpoch))return
+        protectUntil=0L
         VoiceIntent.feedback(text)?.let{acknowledge(it)}
     }
     private val reader=java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -162,6 +181,8 @@ class SkydiveForeground : android.app.Service() {
             speak("אין כרגע חלון זמין להקראה. פתחו את התוכן ובקשו שוב")
             return
         }
+        // Discard commands based on a pre-read picture. Keep the current app in focus.
+        interruptInput()
         val id=++readId
         val epoch=windowEpoch
         val bounds=Rect(screen)
@@ -210,7 +231,10 @@ class SkydiveForeground : android.app.Service() {
         
                     if(remaining<=0)hint="לא הצלחתי לסרוק את כל התוכן בזמן. גללו לפריט המבוקש ונסו שוב"
                     else if(items.isNotEmpty())hint="מצאתי טקסט במסך, אבל לא זיהיתי את הפריט שביקשת"
-                    if(remaining<=0 || !current())null else VoiceIntent.onScreen(request,t.app,items)?.take(1400)
+                    val result=if(remaining<=0 || !current())null else VoiceIntent.onScreen(request,t.app,items)?.take(1400)
+                    if(result==null && remaining>0 && items.isNotEmpty() && (ReadPosition.parse(request)?.index?:0)>0)
+                        hint="לא זיהיתי מספיק פריטים מתאימים במסך. גללו כדי להציג את ההודעה המבוקשת ובקשו שוב"
+                    result
                 }.getOrNull()
                 main.post{
                     if(!current())return@post
@@ -224,7 +248,7 @@ class SkydiveForeground : android.app.Service() {
                         return@post
                     }
                     main.removeCallbacks(timeout)
-                    speak(content?.takeIf{it.isNotBlank()}?:hint){if(current())reading=false}
+                    speak(content?.takeIf{it.isNotBlank()}?:hint){if(current())endRead()}
                 }
             }
         }
@@ -232,8 +256,8 @@ class SkydiveForeground : android.app.Service() {
     }
     internal fun tell(value:String){
         if(active!==this)return
-        controls?.announce(value.take(600))
-        if(reading || direct())return
+        if(ReadOutput.caption(voiced() || direct(),protectedRead()))controls?.announce(value.take(600))
+        if(protectedRead() || direct() || (peer!=null && azure?.recognizing==true))return
         if(peer==null){speak(value.take(1000));return}
         if(SystemClock.elapsedRealtime()-lastFeedback<2200 || azure?.busy==true || speaking())return
         val reply=VoiceIntent.actionLabel(value)?:return
@@ -335,7 +359,7 @@ class SkydiveForeground : android.app.Service() {
     fun connected(voice: Boolean) {
         if (active !== this) return
         main.removeCallbacks(deadline)
-        controls?.connected(voice)
+        controls?.connected(voice && !voiced())
         if(voice && peer!=null && !direct() && (azure!=null || speaker!=null))speak("אני מקשיבה")
         val sky = peer
         if (voice && sky != null && bubble == null) {
@@ -395,6 +419,17 @@ class SkydiveForeground : android.app.Service() {
         interruptInput()
     }
 
+    internal fun touchStarted(){
+        windowEpoch++
+        azure?.reset()
+        if(reading){
+            readId++
+            azure?.cancel()
+            speaker?.cancel()
+            endRead()
+        }
+        interruptInput()
+    }
     fun interruptInput() {
         generation = if (target == null) -1L else ++serial
         gesture?.cancel()
@@ -431,6 +466,8 @@ class SkydiveForeground : android.app.Service() {
         observe()
         val window = target ?: return done(false)
         if (!stillFocused() || p.optLong("input_window", -1) != generation || w == 0) return done(false)
+        if(ReadOutput.rejectEdit(method,protectedRead(),azure?.recognizing==true))return done(false)
+        if(method=="skydive_ink" && ReadOutput.skipInk(voiced() || direct(),protectedRead(),p.optString("text"),p.optBoolean("clear")))return done(true)
         // Shortcuts and typing can start an action without moving the pointer.
         if (method == "press_key" || method == "type_text") controls?.dismissGreeting()
         try {

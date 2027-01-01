@@ -145,6 +145,11 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                 return
             }
             if(type=="input_audio_buffer.speech_stopped" || type=="input_audio_buffer.committed")return
+            if(type=="conversation.item.input_audio_transcription.delta")return
+            if(type=="conversation.item.input_audio_transcription.failed"){
+                speechStarts.remove(item)
+                return
+            }
             if(localTranscript(type)){
                 val revision=micRevision
                 val expected=speechStarts.remove(item)

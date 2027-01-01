@@ -80,6 +80,7 @@ internal class AzureSpeech(private val region:String,private val key:String,priv
     private val pcm=ByteBuffer.allocate(16*32000).order(ByteOrder.LITTLE_ENDIAN)
     private var quiet=0
     @Volatile private var pending=false
+    internal val recognizing:Boolean get()=pending
     @Volatile private var inputVersion=0
     @Synchronized fun mute(){inputVersion++;reset()}
     @Synchronized fun reset(){pcm.clear();quiet=0}

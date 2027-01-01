@@ -105,4 +105,58 @@ class VoiceIntentTest {
         assertFalse(sameReadWindow(13L,14L))
         assertTrue(sameReadWindow(15L,15L))
     }
+    private val chat=listOf(
+        VoiceIntent.Piece("שלישית",300,"message_text",group=3),
+        VoiceIntent.Piece("12:55",310,"message_time",group=3),
+        VoiceIntent.Piece("ראשונה",100,"message_text",group=1),
+        VoiceIntent.Piece("ציטוט",150,"quoted_message",group=2),
+        VoiceIntent.Piece("שנייה",200,"message_text",group=2))
+    private fun readChat(command:String,rows:List<VoiceIntent.Piece> = chat)=
+        VoiceIntent.onScreen(requireNotNull(VoiceIntent.read(command)),"com.whatsapp",rows)
+    @Test fun spokenPrevious(){
+        for(q in listOf("הקרא לי את ההודעה שלפני האחרונה","תקריאי לי את ההודעה לפני האחרונה.","הקריאי לי את ההודעה הלפני אחרונה","קראי לי את ההודעה הקודמת","הקרא לי את ההודעה שלפני ההודעה האחרונה בוואטסאפ","הקרא לי הודעה שנייה מהסוף","הקרא לי את ההודעה השניה מלמטה")){
+            assertEquals(q,"שנייה",readChat(q))
+        }
+        assertEquals("ראשונה",readChat("הקרא לי את ההודעה השלישית מהסוף"))
+        assertEquals("שנייה",readChat("הקרא לי את ההודעה מספר 2"))
+        assertEquals("שלישית",readChat("הקרא לי את ההודעה האחרונה"))
+    }
+    @Test fun neverSubstituteLast(){
+        assertNull(readChat("הקרא לי את ההודעה שלפני האחרונה",chat.take(2)))
+        assertNull(readChat("הקרא לי את ההודעה הרביעית מהסוף"))
+        assertNull(readChat("הקרא לי הודעה מספר 0"))
+        assertNull(readChat("הקרא לי הודעה 3 לפני האחרונה"))
+    }
+    @Test fun senderBeforeRank(){
+        val names=listOf("דורית","שני","דורית").mapIndexed{i,name->VoiceIntent.Piece(name,90+i*100,"sender_name",group=i+1)}
+        assertEquals("ראשונה",readChat("הקרא לי את ההודעה שלפני האחרונה מדורית",chat+names))
+        assertEquals("שנייה",readChat("הקרא לי את ההודעה האחרונה מאת שני",chat+names))
+        assertNull(readChat("הקרא לי את ההודעה שלפני האחרונה של שני",chat+names))
+        assertNull(readChat("הקרא לי את ההודעה מדנה",chat+names+VoiceIntent.Piece("דנה",180,group=2)))
+    }
+    @Test fun orderedPreviewsAndHeadings(){
+        val list=chat.filter{it.id=="message_text"}.map{it.copy(id="conversations_row_message")}
+        assertEquals("ראשונה",readChat("הקרא לי את ההודעה האחרונה",list))
+        assertEquals("שנייה",readChat("הקרא לי את ההודעה שלפני האחרונה",list))
+        assertEquals("שלישית",readChat("הקרא לי את ההודעה הראשונה מלמטה",list))
+        assertEquals("שנייה",VoiceIntent.onScreen("הכותרת שלפני האחרונה","com.facebook.katana",list.map{it.copy(id="post_title")}))
+    }
+    @Test fun identicalTextAndDuplicateNodes(){
+        val entries=chat+VoiceIntent.Piece("שלישית",300,"message_text",group=3)
+        assertEquals("שנייה",readChat("הקרא לי את ההודעה שלפני האחרונה",entries))
+        val same=chat.map{if(it.group==2 && it.id=="message_text")it.copy(text="שלישית") else it}
+        assertEquals("שלישית",readChat("הקרא לי את ההודעה שלפני האחרונה",same))
+    }
+    @Test fun onlyVoiceDuringRead(){
+        assertFalse(ReadOutput.caption(true,false))
+        assertFalse(ReadOutput.caption(true,true))
+        assertTrue(ReadOutput.caption(false,false))
+        assertTrue(ReadOutput.skipInk(true,false,"הודעה",false))
+        assertFalse(ReadOutput.skipInk(true,true,"",false))
+        assertFalse(ReadOutput.skipInk(true,true,"הודעה",true))
+        assertTrue(ReadOutput.rejectEdit("type_text",true,false))
+        assertTrue(ReadOutput.rejectEdit("type_text",false,true))
+        assertFalse(ReadOutput.rejectEdit("type_text",false,false))
+        assertFalse(ReadOutput.rejectEdit("skydive_label",false,true))
+    }
 }
