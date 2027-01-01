@@ -103,7 +103,7 @@ class SkydiveForeground : android.app.Service() {
         protectUntil=SystemClock.elapsedRealtime()+900L
     }
     private fun direct()=peer!=null && SkyAudio.mode(getSharedPreferences("setup",0))==SkyAudio.DIRECT
-    private var reading=false
+    @Volatile private var reading=false
     @Volatile internal var azure:AzureSpeech?=null
     private var lastSpoken=""
     private var lastFeedback=-10000L
@@ -151,8 +151,16 @@ class SkydiveForeground : android.app.Service() {
     }
     internal fun handleRead(text:String,expected:Long?):Boolean{
         val req=VoiceIntent.read(text)?:return false
-        if(active!==this || !voiced() || direct() || reading)return true
+        if(active!==this || direct() || reading)return true
+        if(!voiced()){
+            controls?.announce("הקול מושתק. להקראה בחרו קול בתפריט משוב קולי")
+            return true
+        }
         protectUntil=SystemClock.elapsedRealtime()+1800L
+        if(req.isBlank()){
+            speak("מה להקריא? אפשר לומר, ההודעה שלפני האחרונה")
+            return true
+        }
         if(expected==null || expected!=windowEpoch){
             speak("המסך השתנה או לא זוהה בזמן הדיבור. בקשו שוב כשהתוכן מוצג")
             return true
@@ -359,7 +367,7 @@ class SkydiveForeground : android.app.Service() {
     fun connected(voice: Boolean) {
         if (active !== this) return
         main.removeCallbacks(deadline)
-        controls?.connected(voice && !voiced())
+        controls?.connected(false)
         if(voice && peer!=null && !direct() && (azure!=null || speaker!=null))speak("אני מקשיבה")
         val sky = peer
         if (voice && sky != null && bubble == null) {

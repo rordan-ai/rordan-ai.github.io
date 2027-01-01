@@ -113,10 +113,15 @@ class VoiceIntentTest {
         VoiceIntent.Piece("שנייה",200,"message_text",group=2))
     private fun readChat(command:String,rows:List<VoiceIntent.Piece> = chat)=
         VoiceIntent.onScreen(requireNotNull(VoiceIntent.read(command)),"com.whatsapp",rows)
+    @Test fun noUnrequestedFullScreen(){
+        assertEquals("",VoiceIntent.read("הקרא לי"))
+        assertNull(VoiceIntent.read("שלחי הודעה"))
+    }
     @Test fun spokenPrevious(){
         for(q in listOf("הקרא לי את ההודעה שלפני האחרונה","תקריאי לי את ההודעה לפני האחרונה.","הקריאי לי את ההודעה הלפני אחרונה","קראי לי את ההודעה הקודמת","הקרא לי את ההודעה שלפני ההודעה האחרונה בוואטסאפ","הקרא לי הודעה שנייה מהסוף","הקרא לי את ההודעה השניה מלמטה")){
             assertEquals(q,"שנייה",readChat(q))
         }
+        assertEquals("שנייה",readChat("הקרא לי את זו שלפני האחרונה"))
         assertEquals("ראשונה",readChat("הקרא לי את ההודעה השלישית מהסוף"))
         assertEquals("שנייה",readChat("הקרא לי את ההודעה מספר 2"))
         assertEquals("שלישית",readChat("הקרא לי את ההודעה האחרונה"))
@@ -155,6 +160,9 @@ class VoiceIntentTest {
         assertFalse(ReadOutput.skipInk(true,true,"",false))
         assertFalse(ReadOutput.skipInk(true,true,"הודעה",true))
         assertTrue(ReadOutput.rejectEdit("type_text",true,false))
+        assertTrue(ReadOutput.rejectEdit("click",true,false))
+        assertTrue(ReadOutput.rejectEdit("drag",true,false))
+        assertFalse(ReadOutput.rejectEdit("click",false,false))
         assertTrue(ReadOutput.rejectEdit("type_text",false,true))
         assertFalse(ReadOutput.rejectEdit("type_text",false,false))
         assertFalse(ReadOutput.rejectEdit("skydive_label",false,true))

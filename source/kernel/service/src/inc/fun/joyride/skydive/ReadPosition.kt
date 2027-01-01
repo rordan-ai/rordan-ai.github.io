@@ -68,5 +68,6 @@ internal object ReadOutput {
     fun skipInk(voiced:Boolean,reading:Boolean,text:String,clear:Boolean)=
         !clear && text.isNotBlank() && !caption(voiced,reading)
     fun rejectEdit(method:String,reading:Boolean,pending:Boolean)=
-        (reading || pending) && (method=="type_text" || method=="press_key")
+        (reading && method in setOf("click","drag","type_text","press_key")) ||
+            (pending && method in setOf("type_text","press_key"))
 }

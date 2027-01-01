@@ -2,7 +2,7 @@ package inc.`fun`.joyride.skydive
 
 internal object VoiceIntent {
     private fun clean(s:String)=s.replace(Regex("[.,!?״׳'׳:־-]+")," ").replace(Regex(" +")," ").trim()
-    fun read(s:String)=Regex("^(?:(?:בבקשה|את יכולה|אפשר|תוכלי|תוכל|אתה יכול) )?(?:להקריא|לקרוא|הקריא|הקראי|הקרא|הקריאי|תקראי|תקריאי|תקריא|תקרא|קרא|קראי)(?: לי)?(?: בבקשה)?(?: את)? +(.+)$").matchEntire(clean(s).removePrefix("ג וי ").removePrefix("גוי ").removePrefix("אני רוצה ש"))?.groupValues?.get(1)?.removeSuffix(" בבקשה")
+    fun read(s:String)=Regex("^(?:(?:בבקשה|את יכולה|אפשר|תוכלי|תוכל|אתה יכול) )?(?:להקריא|לקרוא|הקריא|הקראי|הקרא|הקריאי|תקראי|תקריאי|תקריא|תקרא|קרא|קראי)(?: לי)?(?: בבקשה)?(?: את)?(?: +(.+))?$").matchEntire(clean(s).removePrefix("ג וי ").removePrefix("גוי ").removePrefix("אני רוצה ש"))?.groupValues?.get(1)?.removeSuffix(" בבקשה")
     fun actionLabel(s:String):String? {
         val t=clean(s).lowercase().removePrefix("אני ")
         if(t.isBlank())return null
@@ -105,7 +105,7 @@ internal object VoiceIntent {
         val sorted=items.sortedBy{it.top}
         val rows=sorted.filter{it.group>=0}.groupBy{it.group}.values.map{r->r.map{it.text}.distinct().joinToString(". ")}
         val rank=ReadPosition.parse(q)
-        if(message(q))return messages(q,wa,sorted,rank)
+        if(message(q) || (wa && rank!=null && Regex("^(?:זו |זאת |אחת |ה)?ש?לפני ").containsMatchIn(q)))return messages(q,wa,sorted,rank)
         if(title(q)){
             val plain=q.replace("על המסך","").replace(Regex("(?:של +|[במ] *)?ה?(?:פייסבוק|facebook)")," ").trim()
             val authorName=Regex(" (?:של|מאת) +(.+)$").find(plain.replace(Regex(" של ה?פוסט")," פוסט"))?.groupValues?.get(1)?.trim()
