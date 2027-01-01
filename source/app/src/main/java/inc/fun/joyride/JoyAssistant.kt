@@ -43,6 +43,13 @@ class JoySessionService:VoiceInteractionSessionService(){
         }
         override fun onShow(args:Bundle?,flags:Int){
             super.onShow(args,flags)
+            val gesture=flags and (VoiceInteractionSession.SHOW_SOURCE_ASSIST_GESTURE or VoiceInteractionSession.SHOW_SOURCE_PUSH_TO_TALK)!=0
+            if(gesture && context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==false &&
+                SkydiveForeground.active==null && context.getSharedPreferences("setup",Context.MODE_PRIVATE).getBoolean("quickSky",false)){
+                val direct=Intent().setClassName(context,"${context.packageName}.AssistantStart")
+                    .putExtra("issued",SystemClock.elapsedRealtime())
+                if(runCatching{startAssistantActivity(direct)}.isSuccess){hide();return}
+            }
             openPrompt()
         }
         private fun openPrompt(){

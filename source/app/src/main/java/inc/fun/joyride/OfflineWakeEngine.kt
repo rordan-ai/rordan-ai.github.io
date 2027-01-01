@@ -85,9 +85,12 @@ internal class OfflineWakeEngine private constructor(
     }
 
     /** Only finalized exact phrases are considered; neither transcript nor scores are returned or stored. */
+    var finalized=0
+        private set
     fun accept(samples: ShortArray, length: Int): Boolean {
         if (!recognizer.acceptWaveForm(samples, length)) return false
         val result = JSONObject(recognizer.result)
+        if(result.optString("text").isNotBlank())finalized++
         val list = result.optJSONArray("result") ?: return false
         if (list.length() != 2) return false
         val words = Array(2) { list.getJSONObject(it).optString("word", "") }

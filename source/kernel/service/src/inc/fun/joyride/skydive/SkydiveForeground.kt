@@ -89,9 +89,57 @@ class SkydiveForeground : android.app.Service() {
     }
     private var speaker:inc.`fun`.joyride.HebrewSpeaker?=null
     internal fun speaking()=speaker?.busy==true
+    private fun direct()=peer!=null && SkyAudio.mode(getSharedPreferences("setup",0))==SkyAudio.DIRECT
+    private var reading=false
+    private var lastFeedback=-10000L
+    private fun readScreen(){
+        if(active!==this)return
+        val voice=speaker?:return Toast.makeText(this,"המשוב הקולי כבוי",Toast.LENGTH_SHORT).show()
+        if(reading){voice.cancel();reading=false;return}
+        val t=target
+        val content=runCatching {
+            if(t==null || !stillFocused() || isBlocked(t.app) || t.app=="com.android.systemui")return@runCatching ""
+            val root=ax.rootInActiveWindow?:return@runCatching ""
+            val lines=linkedSetOf<String>()
+            var remaining=220
+            fun visit(node:android.view.accessibility.AccessibilityNodeInfo,depth:Int){
+                if(--remaining<0 || depth>24 || node.windowId!=t.id || node.packageName?.toString()!=t.app ||
+                    node.isPassword || node.isEditable || node.isAccessibilityDataSensitive)return
+                if(node.isVisibleToUser)node.text?.toString()?.trim()?.takeIf{it.isNotBlank()}?.let{lines.add(it.take(1000))}
+                for(i in 0 until minOf(node.childCount,remaining)){
+                    if(remaining<=0)break
+                    node.getChild(i)?.let{visit(it,depth+1)}
+                }
+            }
+            visit(root,0)
+            if(stillFocused() && target==t)lines.joinToString(". ").take(1000) else ""
+        }.getOrDefault("")
+        reading=true
+        voice.say(content.ifBlank{"לא מצאתי טקסט נגיש להקראה"}){
+            reading=false
+            if(!it)Toast.makeText(this,"הקראת המסך נכשלה",Toast.LENGTH_LONG).show()
+        }
+    }
+    private fun feedback(method:String,ok:Boolean){
+        if(peer==null || reading || speaker==null || direct() || method in setOf("skydive_label","skydive_ink"))return
+        main.postDelayed({
+            if(active===this && !reading && speaker?.busy==false && stillFocused() &&
+                SystemClock.elapsedRealtime()-lastFeedback>2500){
+                lastFeedback=SystemClock.elapsedRealtime()
+                speaker?.say(if(!ok)"הפעולה לא הצליחה" else when(method){
+                    "type_text"->"הטקסט הוזן"
+                    "press_key"->"המקש נלחץ"
+                    "drag"->"גרירה"
+                    else->"פעולה במסך"
+                }){}
+            }
+        },450)
+    }
     internal fun tell(value:String) {
         if(active!==this)return
         controls?.announce(value.take(600))
+        if(reading || direct())return
+        lastFeedback=SystemClock.elapsedRealtime()
         speaker?.say(value.take(1000)){ok->if(!ok && active===this)MainActivity.update("ההקראה נכשלה. נסו קול אחר במשוב קולי")}
     }
     internal fun externalDispatch(method:String,q:JSONObject,done:(Boolean)->Unit){
@@ -143,7 +191,7 @@ class SkydiveForeground : android.app.Service() {
         registerReceiver(locked, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
         try {
             val settings=getSharedPreferences("setup",MODE_PRIVATE)
-            if(if(selected==Engine.SKY) SkyAudio.mode(settings)==SkyAudio.READ
+            if(if(selected==Engine.SKY) SkyAudio.mode(settings)!=SkyAudio.SILENT
                 else selected!=Engine.LIVE && settings.getBoolean("spoken66",false)){
                 val androidVoice=if(selected==Engine.SKY)SkyAudio.preference(settings)==1 else settings.getBoolean("ttsNetwork",false)
                 speaker=inc.`fun`.joyride.HebrewSpeaker(this,androidVoice,{MainActivity.update(it)}).also{it.init()}
@@ -176,11 +224,11 @@ class SkydiveForeground : android.app.Service() {
         if (active !== this) return
         main.removeCallbacks(deadline)
         controls?.connected(voice)
-        if(voice && peer!=null) speaker?.say("אני מקשיבה"){}
+        if(voice && peer!=null && !direct()) speaker?.say("אני מקשיבה"){}
         val sky = peer
         if (voice && sky != null && bubble == null) {
             try {
-                bubble = MicBubble(ax) { off ->
+                bubble = MicBubble(ax, ::readScreen) { off ->
                     if (active === this) sky.muteInput(off) {
                         if (active === this) {
                             bubble?.update(off)
@@ -222,7 +270,10 @@ class SkydiveForeground : android.app.Service() {
             peer?.resize(captureSize())
         }
         controls?.targetChanged(next != null)
-        if(next==null || (peer==null && target?.app!=next.app))speaker?.cancel()
+        if(next==null || ((reading || peer==null) && target?.app!=next.app)){
+            reading=false
+            speaker?.cancel()
+        }
         target = next
         interruptInput()
     }
@@ -252,7 +303,8 @@ class SkydiveForeground : android.app.Service() {
         return true
     }
 
-    fun dispatch(method: String, p: JSONObject, done: (Boolean) -> Unit) {
+    fun dispatch(method: String, p: JSONObject, reply: (Boolean) -> Unit) {
+        val done:(Boolean)->Unit={ok->reply(ok);feedback(method,ok)}
         if (active !== this) return done(false)
         if (method == "drag" && p.optString("phase") == "cancel") {
             gesture?.cancel(p.optLong("gesture_id", -1))
@@ -265,7 +317,9 @@ class SkydiveForeground : android.app.Service() {
         if (method == "press_key" || method == "type_text") controls?.dismissGreeting()
         try {
             when (method) {
-                "skydive_label" -> {val text=p.getString("text");tell(inc.`fun`.joyride.SpokenReply.forWindow(text,target?.app));done(true)}
+                "skydive_label" -> {val text=p.getString("text");if(!reading && !direct() && text.trim().trimEnd('.','…').lowercase() in setOf("הקרא","הקרא לי","הקרא את המסך","הקראת המסך","מקריא את המסך","מקריאה את המסך","read screen","reading the screen","read the screen"))readScreen()
+                    else tell(inc.`fun`.joyride.SpokenReply.forWindow(text,target?.app))
+                    done(true)}
                 "skydive_ink" -> done(controls?.draw(p, w, h) == true)
                 "type_text" -> done(SkydiveEditor.apply(ax, window, p, p.getString("text")))
                 "press_key" -> done(when (p.getString("key").lowercase()) {

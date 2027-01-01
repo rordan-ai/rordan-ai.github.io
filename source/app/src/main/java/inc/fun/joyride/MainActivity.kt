@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
     private fun chooseEngine() {
         if(live || pendingStart || signing)return
         dialog=engineDialog {
+            setup.edit().remove("quickSky").apply()
             accessDenied=false
             awaitingLogin=false
             denialPending=false
@@ -102,6 +103,30 @@ class MainActivity : ComponentActivity() {
     private var accessStep = AccessStep.INTRO
     private var accessDenied = false
     private var widgetStart = false
+    private var quickAt=-1L
+    private fun readLaunch(i:Intent):Boolean {
+        quickAt=-1L
+        if(i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY!=0)return false
+        if(i.component?.className=="$packageName.AssistantStart"){
+            quickAt=i.getLongExtra("issued",-1L)
+            return true
+        }
+        return isWidgetStart(i)
+    }
+    private fun quickSetting(){
+        if(setup.getBoolean("quickSky",false)){
+            setup.edit().remove("quickSky").apply()
+            return
+        }
+        dialog=AlertDialog.Builder(this).setTitle("הפעלה מיידית בכפתור הצד")
+            .setMessage("בהפעלת העוזר במחוות מערכת כשהטלפון פתוח, Joy תשתף מיד מיקרופון ותמונות חלון עם ChatGPT ותוכל לפעול ללא אישור נוסף. גם אפליקציות חדשות מותרות אם לא נחסמו. לחצו על ההתראה לעצירה. זיהוי קולי לבדו לא יתחיל שיתוף.")
+            .setNegativeButton("ביטול",null)
+            .setNeutralButton("אפליקציות חסומות"){_,_->editBlocks(false)}
+            .setPositiveButton("אישור והפעלה"){_,_->
+                if(engine==Engine.SKY && ready && !live && GuardList.save(this,GuardList.blocked(this)))
+                    setup.edit().putBoolean("quickSky",true).apply()
+            }.show()
+    }
     private var offerWidget = false
     private var pendingStart = false
     private var popup: PopupMenu? = null
@@ -129,7 +154,7 @@ class MainActivity : ComponentActivity() {
         pendingStart = state?.getBoolean("pendingStart") == true
         controlsWait.deadline = state?.getLong("controlsDeadline") ?: 0L
         accessDenied = state?.getBoolean("accessDenied") == true
-        widgetStart = state?.getBoolean("widgetStart") ?: isWidgetStart(intent)
+        widgetStart = state?.getBoolean("widgetStart") ?: readLaunch(intent)
         val saved = state?.getString("page")?.let(Page::valueOf)
         show(when {
             live -> Page.HOME
@@ -600,7 +625,9 @@ class MainActivity : ComponentActivity() {
                 assistant.text=if(role.isRoleHeld(RoleManager.ROLE_ASSISTANT))"Joy הוא העוזר הנבחר · שינוי" else "הגדרת Joy כעוזר ברירת המחדל"
                 choose.isEnabled=!HeyJoy.running
                 choose.text="בחירת שם · "+HeyJoy.phrase(this@MainActivity)
-                status.text=HeyJoy.message+"\nשניות האזנה: "+HeyJoy.frames/16000+" · במסך כבוי: "+HeyJoy.off/16000
+                status.text=HeyJoy.message+"\nשניות האזנה: "+HeyJoy.frames/16000+" · במסך כבוי: "+HeyJoy.off/16000 +
+                    "\nעוצמה: ${HeyJoy.peak} · ביטויים שנקלטו: ${HeyJoy.attempts}" +
+                    if(HeyJoy.running && HeyJoy.frames>80000 && !HeyJoy.heard)"\nאין אות קולי ברור. בדקו גישה למיקרופון." else ""
                 start.text=if(HeyJoy.running)"עצירת המתנה" else "הפעלת המתנה לשעה"
                 main.postDelayed(this,600)
             }
@@ -614,6 +641,12 @@ class MainActivity : ComponentActivity() {
     private fun options(anchor: View) {
         if (live || pendingStart || signing || popup != null) return
         val options = PopupMenu(this, anchor, Gravity.END, 0, R.style.InstantPopupMenu)
+        options.menu.add("אפליקציות חסומות · ${GuardList.blocked(this).size}").setOnMenuItemClickListener{editBlocks(false);true}
+        if(engine==Engine.SKY)options.menu.add("הפעלה מיידית בכפתור הצד").apply{
+            isCheckable=true
+            isChecked=setup.getBoolean("quickSky",false)
+            setOnMenuItemClickListener{quickSetting();true}
+        }
         options.menu.add("מדריך התקנה והפעלה").setOnMenuItemClickListener{dialog=guide();true}
         options.menu.add("מנוע AI · ${engine.title}").setOnMenuItemClickListener{chooseEngine();true}
         options.menu.add(serviceStatus()).setOnMenuItemClickListener{serviceInfo();true}
@@ -639,10 +672,6 @@ class MainActivity : ComponentActivity() {
             true
         }
         options.menu.add("השכמה קולית ועוזר").setOnMenuItemClickListener{wakeSettings();true}
-        options.menu.add("אפליקציות חסומות").setOnMenuItemClickListener {
-            editBlocks(false)
-            true
-        }
         options.menu.add(R.string.add_widget).setOnMenuItemClickListener {
             addWidget()
             true
@@ -659,12 +688,14 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (engine==Engine.SKY && !accessDenied) options.menu.add(R.string.switch_account).setOnMenuItemClickListener {
+            setup.edit().remove("quickSky").apply()
             signIn()
             true
         }
         if(engine==Engine.SKY) options.menu.add(R.string.sign_out).setOnMenuItemClickListener {
             accessDenied = false
             awaitingLogin = false
+            setup.edit().remove("quickSky").apply()
             login.signOut()
             setup.edit().remove("finished").apply()
             message = ""
@@ -699,6 +730,16 @@ class MainActivity : ComponentActivity() {
         pendingStart=false
         if(visible.value!==this || live || !ready || !connected)return
 
+        val issued=quickAt
+        quickAt=-1L
+        if(issued>=0 && SystemClock.elapsedRealtime()-issued in 0L..3000L &&
+            engine==Engine.SKY && setup.getBoolean("quickSky",false) && GuardList.reviewed(this) &&
+            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked==false &&
+            getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled()==true &&
+            getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT)==true){
+            if(runCatching{startForegroundService(Intent(this,SkydiveForeground::class.java)
+                .putExtra("task","").putExtra("engine",engine.name))}.isSuccess)return
+        }
         val n=GuardList.blocked(this).size
         val chosen=engine
         val disclosure=when(chosen){
@@ -760,7 +801,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        widgetStart = isWidgetStart(intent)
+        widgetStart = readLaunch(intent)
     }
 
     override fun onResume() {
@@ -779,6 +820,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        quickAt=-1L
         if(sample!=null || clip!=null)dialog?.dismiss()
         main.removeCallbacks(reconnectTimeout)
         popup?.dismiss()

@@ -36,6 +36,8 @@
             <intent-filter><action android:name="android.speech.RecognitionService"/></intent-filter>
         </service>
         <service android:name=".HeyJoy" android:foregroundServiceType="microphone" android:exported="false" android:stopWithTask="true"/>
+        <activity-alias android:name="${applicationId}.AssistantStart"
+            android:targetActivity=".MainActivity" android:exported="false"/>
         <activity-alias android:name="${applicationId}.WidgetStart"
             android:targetActivity=".MainActivity" android:exported="false"/>
         <receiver android:name=".StartWidget" android:exported="false" android:label="@string/widget_name">

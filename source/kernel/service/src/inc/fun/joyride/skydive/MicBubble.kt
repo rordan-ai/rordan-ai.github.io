@@ -7,7 +7,7 @@ import android.widget.Button
 import kotlin.math.*
 
 /** Lives only for the connected call. No global overlay permission. */
-internal class MicBubble(private val service: SkydiveWindows, val toggle: (Boolean) -> Unit) {
+internal class MicBubble(private val service: SkydiveWindows, val readScreen: () -> Unit, val toggle: (Boolean) -> Unit) {
     private val wm = service.getSystemService(WindowManager::class.java)!!
     private val d = service.resources.displayMetrics.density
     private val size = (56*d).roundToInt()
@@ -86,7 +86,10 @@ internal class MicBubble(private val service: SkydiveWindows, val toggle: (Boole
                         wm.updateViewLayout(view,params)
                     }
                 }
-                MotionEvent.ACTION_UP -> if(!drag) view.performClick()
+                MotionEvent.ACTION_UP -> if(!drag) {
+                    if(e.eventTime-e.downTime>=ViewConfiguration.getLongPressTimeout())readScreen()
+                    else view.performClick()
+                }
             }
             true
         }

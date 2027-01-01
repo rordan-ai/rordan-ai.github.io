@@ -15,6 +15,9 @@ class HeyJoy:Service(){
         @Volatile var running=false
         @Volatile var message="ההמתנה כבויה"
         @Volatile var off=0L
+        @Volatile var peak=0
+        @Volatile var heard=false
+        @Volatile var attempts=0
         @Volatile var frames=0L
     }
     private val main=Handler(Looper.getMainLooper())
@@ -43,7 +46,7 @@ class HeyJoy:Service(){
             startForeground(641,note("מתכונן · לחיצה לעצירה"),ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             val duration=WakePolicy.MAX_LISTEN_MS
             lock=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Joy:HeyJoy").apply{acquire(duration)}
-            active=true;running=true;off=0;frames=0;message="טוען זיהוי מקומי…"
+            active=true;running=true;off=0;frames=0;peak=0;heard=false;attempts=0;message="טוען זיהוי מקומי…"
             val start=SystemClock.elapsedRealtime()
             main.postDelayed({if(active){message="הסתיימה שעת המתנה";stopSelf()}},duration)
             worker=Thread({listen(start)},"HeyJoy-local").apply{start()}
@@ -54,10 +57,13 @@ class HeyJoy:Service(){
         fun usable()=active && SkydiveForeground.active==null &&
             WakePolicy.usable(start,start+WakePolicy.MAX_LISTEN_MS,SystemClock.elapsedRealtime())
         var hit=false
+        var stage="טעינת מודל הזיהוי"
+        var failure:String?=null
         var record:AudioRecord?=null
         val buf=ShortArray(1600)
         try{
             OfflineWakeEngine.open(this,name(this)){usable()}.use{e->
+                stage="פתיחת המיקרופון"
                 val minimum=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
                 require(minimum>0)
                 val mic=AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,maxOf(minimum*2,12800))
@@ -69,22 +75,33 @@ class HeyJoy:Service(){
                     message="מוכן · אמרו ${phrase(this)}"
                     nm.notify(641,note("ממתין ל־${phrase(this)} ברקע · לחיצה לעצירה"))
                 }}
+                stage="קריאת המיקרופון"
                 while(usable()){
                     val n=mic.read(buf,0,buf.size)
                     check(n>0)
+                    var level=0
+                    for(j in 0 until n)level=maxOf(level,kotlin.math.abs(buf[j].toInt()))
+                    peak=level
+                    if(level>150)heard=true
                     frames+=n
                     if(!power.isInteractive)off+=n
-                    if(e.accept(buf,n)&&usable()){hit=true;break}
+                    stage="זיהוי הביטוי"
+                    val matched=e.accept(buf,n)
+                    attempts=e.finalized
+                    stage="קריאת המיקרופון"
+                    if(matched&&usable()){hit=true;break}
                     buf.fill(0)
                 }
             }
-        }catch(_:Exception){}catch(_:LinkageError){}
+        }catch(ex:Exception){failure="תקלה בשלב $stage · ${ex.javaClass.simpleName}"}
+        catch(ex:LinkageError){failure="מנוע הדיבור לא נטען · ${ex.javaClass.simpleName}"}
         finally{
             buf.fill(0)
             runCatching{record?.stop()};runCatching{record?.release()}
             main.post{
                 if(active){
-                    if(hit && usable())wake() else message="ההמתנה הסתיימה · בדקו שהמיקרופון פנוי"
+                    if(hit && usable())wake() else message=failure?:"ההמתנה הסתיימה · בדקו שהמיקרופון פנוי"
+                    if(failure!=null)android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
                     stopSelf()
                 }
             }

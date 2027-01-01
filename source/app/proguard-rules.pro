@@ -9,3 +9,7 @@
 
 # ONNX JNI resolves types by their full Java names.
 -keep class ai.onnxruntime.** { *; }
+
+# Vosk resolves native method names via JNA in minified builds.
+-keep class org.vosk.** { *; }
+-keep class com.sun.jna.** { *; }

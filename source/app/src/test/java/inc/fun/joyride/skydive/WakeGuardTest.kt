@@ -16,6 +16,10 @@ class WakeGuardTest {
         assertEquals("joy",WakePolicy.safe("bogus"))
         assertEquals("joy",WakePolicy.safe(null))
     }
+    @Test fun greetingVariants(){
+        assertTrue(WakePolicy.matches("joy","hi joy",arrayOf("hi","joy"),doubleArrayOf(.72,.95)))
+        assertFalse(WakePolicy.matches("joy","hi joy",arrayOf("hey","joy"),doubleArrayOf(.95,.95)))
+    }
     @Test fun bounded(){
         assertTrue(WakePolicy.usable(100,3600100,3600099))
         assertFalse(WakePolicy.usable(100,3600100,3600100))
