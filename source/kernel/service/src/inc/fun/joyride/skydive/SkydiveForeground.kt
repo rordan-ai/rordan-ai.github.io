@@ -93,6 +93,17 @@ class SkydiveForeground : android.app.Service() {
     private var reading=false
     @Volatile internal var azure:AzureSpeech?=null
     private var lastFeedback=-10000L
+    private var lastWaze=-10000L
+    private fun acknowledge(reply:String){
+        if(reading || direct())return
+        val now=SystemClock.elapsedRealtime()
+        if(reply.contains("וייז")){
+            if(now-lastWaze<4500 && !reply.contains("מנווט"))return
+            lastWaze=now
+        }
+        lastFeedback=now
+        speak(reply)
+    }
     private fun speak(text:String,done:()->Unit={}){
         val az=azure
         if(az!=null)az.say(text,done) else speaker?.say(text){done()}
@@ -106,7 +117,7 @@ class SkydiveForeground : android.app.Service() {
         if(active!==this || direct() || (speaker==null && azure==null))return
         val req=VoiceIntent.read(text)
         if(req!=null){readScreen(req);return}
-        VoiceIntent.feedback(text)?.let{lastFeedback=SystemClock.elapsedRealtime();speak(it)}
+        VoiceIntent.feedback(text)?.let{acknowledge(it)}
     }
     private fun readScreen(request:String){
         if(active!==this || reading)return
@@ -114,26 +125,32 @@ class SkydiveForeground : android.app.Service() {
         val content=runCatching {
             if(t==null || !stillFocused() || isBlocked(t.app) || t.app=="com.android.systemui")return@runCatching ""
             val root=ax.rootInActiveWindow?:return@runCatching ""
-            val lines=mutableListOf<String>()
-            val rows=mutableListOf<MutableList<String>>()
-            var remaining=220
-            fun visit(node:android.view.accessibility.AccessibilityNodeInfo,depth:Int,parent:MutableList<String>?=null){
-                if(--remaining<0 || depth>24 || node.windowId!=t.id || node.packageName?.toString()!=t.app ||
+            val items=mutableListOf<VoiceIntent.Piece>()
+            var remaining=600
+            var groups=0
+            fun visit(node:android.view.accessibility.AccessibilityNodeInfo,depth:Int,parent:Int=-1){
+                if(--remaining<0 || depth>36 || node.windowId!=t.id || node.packageName?.toString()!=t.app ||
                     node.isPassword || node.isEditable || node.isAccessibilityDataSensitive)return
-                val id=node.viewIdResourceName.orEmpty().substringAfterLast('/')
-                val row=if(node.collectionItemInfo!=null || id.contains("message",true) || id.contains("article",true) || (node.isClickable && node.childCount in 1..12 && parent==null))
-                    parent?:mutableListOf<String>().also{rows.add(it)} else parent
-                if(node.isVisibleToUser)node.text?.toString()?.trim()?.takeIf{it.isNotBlank()}?.let{lines.add(it.take(1000));row?.add(it.take(1000))}
+                val id=node.viewIdResourceName.orEmpty().substringAfterLast('/').lowercase()
+                val group=if(node.collectionItemInfo!=null || (parent<0 && node.isClickable && node.childCount in 1..16))groups++ else parent
+                val box=Rect()
+                node.getBoundsInScreen(box)
+                if(node.isVisibleToUser && Rect.intersects(box,screen)){
+                    val text=node.text?.toString()?.trim().orEmpty().ifBlank{
+                        if(node.childCount==0 && !node.className.toString().endsWith("Button"))node.contentDescription?.toString()?.trim().orEmpty() else ""
+                    }
+                    if(text.isNotBlank())items.add(VoiceIntent.Piece(text.take(1000),box.top,id,node.isHeading,group))
+                }
                 for(i in 0 until minOf(node.childCount,remaining)){
                     if(remaining<=0)break
-                    node.getChild(i)?.let{visit(it,depth+1,row)}
+                    node.getChild(i)?.let{visit(it,depth+1,group)}
                 }
             }
             visit(root,0)
-            if(stillFocused() && target==t)VoiceIntent.select(request,lines,rows.map{it.joinToString(". ")})?.take(1400).orEmpty() else ""
+            if(stillFocused() && target==t && !isBlocked(t.app))VoiceIntent.onScreen(request,t.app,items)?.take(1400).orEmpty() else ""
         }.getOrDefault("")
         reading=true
-        speak(content.ifBlank{"לא מצאתי התאמה ברורה. אפשר לציין את השם או הכותרת?"}){reading=false}
+        speak(content.ifBlank{"לא הצלחתי לזהות את הפריט במסך הנוכחי. ודאו שהוא גלוי באפליקציה הפתוחה."}){reading=false}
     }
     internal fun tell(value:String){
         if(active!==this)return
@@ -142,8 +159,7 @@ class SkydiveForeground : android.app.Service() {
         if(peer==null){speak(value.take(1000));return}
         if(azure!=null || SystemClock.elapsedRealtime()-lastFeedback<1800)return
         val reply=VoiceIntent.feedback(value)?:return
-        lastFeedback=SystemClock.elapsedRealtime()
-        speak(reply)
+        acknowledge(reply)
     }
     internal fun externalDispatch(method:String,q:JSONObject,done:(Boolean)->Unit){
         if(external==null || w<=0 || h<=0)return done(false)
@@ -283,7 +299,9 @@ class SkydiveForeground : android.app.Service() {
             speaker?.cancel()
         }
         if(target?.id!=next?.id){windowEpoch++;azure?.reset();if(reading)azure?.cancel()}
+        val enteredWaze=next?.app=="com.waze" && target?.app!="com.waze"
         target = next
+        if(enteredWaze && peer!=null && !isBlocked("com.waze"))acknowledge("אני נכנסת לוייז")
         interruptInput()
     }
 
