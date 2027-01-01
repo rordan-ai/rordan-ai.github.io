@@ -89,7 +89,7 @@ class SkydiveWindows : AccessibilityService() {
     }
 
     data class Target(val id: Int, val app: String, val keyboard: Int?, val editor: AccessibilityNodeInfo?,
-                      val input: Binding? = null)
+                      val input: Binding? = null, val bounds:android.graphics.Rect=android.graphics.Rect())
     // Check only window metadata and panel IDs. Do not inspect notification text.
     internal fun shadeVisible(): Boolean {
         if (instance !== this || getSystemService(KeyguardManager::class.java)!!.isKeyguardLocked ||
@@ -128,7 +128,7 @@ class SkydiveWindows : AccessibilityService() {
         val field = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (field != null && (field.isPassword || SkydiveEditor.sensitive(field.inputType))) return null
         return Target(focused.id, pkg, all.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }?.id,
-            field?.takeIf { it.isEditable }, input)
+            field?.takeIf { it.isEditable }, input, android.graphics.Rect().also{focused.getBoundsInScreen(it)})
     }
 }
 

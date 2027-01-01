@@ -84,19 +84,11 @@ internal class OfflineWakeEngine private constructor(
         }
     }
 
-    /** Stable partial matches may open the confirmation UI, never a sharing session. */
-    private var repeats=0
-    private var last=""
+    // Partial text must never authorize quick sharing.
     var finalized=0
         private set
     fun accept(samples: ShortArray, length: Int): Boolean {
-        if (!recognizer.acceptWaveForm(samples, length)) {
-            val partial=WakePolicy.candidate(JSONObject(recognizer.partialResult).optString("partial"))
-            repeats=if(partial==last && (partial=="hey $name" || partial=="hi $name"))repeats+1 else 0
-            last=partial
-            return repeats>=2
-        }
-        last="";repeats=0
+        if (!recognizer.acceptWaveForm(samples, length)) return false
         val result = JSONObject(recognizer.result)
         if(result.optString("text").isNotBlank())finalized++
         val list = result.optJSONArray("result") ?: return false

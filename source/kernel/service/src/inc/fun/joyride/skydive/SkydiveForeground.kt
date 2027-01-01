@@ -75,6 +75,12 @@ class SkydiveForeground : android.app.Service() {
         val t=target?:return false
         return active===this && generation>=0 && runCatching {ax.target()==t}.getOrDefault(false)
     }
+    internal fun imageRect(bw:Int,bh:Int,w:Int,h:Int):Rect {
+        val area=target?.bounds ?: return Rect(0,0,w,h)
+        if(area.isEmpty || bw==screen.width() && bh==screen.height())return Rect(0,0,w,h)
+        return Rect(area.left*w/screen.width(),area.top*h/screen.height(),
+            area.right*w/screen.width(),area.bottom*h/screen.height())
+    }
     internal fun windowService()=ax
     private var controls: SkydiveOverlays? = null
     private var gesture: SkydiveGesture? = null
@@ -119,13 +125,19 @@ class SkydiveForeground : android.app.Service() {
             }
         } else speaker?.say(text){done()}
     }
-    @Volatile private var windowEpoch=0L
+    @Volatile internal var windowEpoch=0L
+        private set
     internal fun speechSamples(bytes:ByteArray,rate:Int,channels:Int){
         if(speaking())return
         val epoch=windowEpoch
         azure?.samples(bytes,rate,channels){if(active===this && (epoch==windowEpoch || VoiceIntent.read(it)==null))command(it)}
     }
-    internal fun transcript(text:String){
+    internal fun transcript(text:String,expected:Long?){
+        if(active!==this || direct())return
+        if(azure==null && VoiceIntent.read(text)!=null && expected!=windowEpoch){
+            if(!reading)speak("החלון השתנה או לא זוהה בזמן הדיבור. בקשו שוב כשהתוכן מוצג")
+            return
+        }
         if(azure==null)command(text)
         else if(VoiceIntent.read(text)==null)VoiceIntent.feedback(text)?.let{acknowledge(it)}
     }
@@ -266,7 +278,18 @@ class SkydiveForeground : android.app.Service() {
             .setContentTitle(getString(R.string.session_active)).setContentText("לחצו לעצירת המיקרופון, השיתוף והשליטה")
             .setContentIntent(stop).setOngoing(true).build()
         val audio = if (task.isEmpty()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
-        startForeground(1, note, audio)
+        if(intent?.getBooleanExtra("quick",false)==true && (!manager.areNotificationsEnabled() ||
+            manager.getNotificationChannel("session")?.importance==NotificationManager.IMPORTANCE_NONE ||
+            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked!=false ||
+            getSystemService(PowerManager::class.java)?.isInteractive!=true)){
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        try{startForeground(1, note, audio)}catch(_:RuntimeException){
+            Toast.makeText(this,"לא ניתן להפעיל שיחה. בדקו את הרשאת המיקרופון ופתחו את Joy",Toast.LENGTH_LONG).show()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         current.value = this
         registerReceiver(locked, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
         try {
@@ -360,7 +383,7 @@ class SkydiveForeground : android.app.Service() {
             reading=false
             speaker?.cancel()
         }
-        if(target?.id!=next?.id){windowEpoch++;azure?.reset();if(reading)azure?.cancel()}
+        if(target?.id!=next?.id || target?.app!=next?.app){windowEpoch++;azure?.reset();if(reading)azure?.cancel()}
         val enteredWaze=next?.app=="com.waze" && target?.app!="com.waze"
         target = next
         if(enteredWaze && peer!=null && !isBlocked("com.waze"))acknowledge("אני נכנסת לוייז")

@@ -65,6 +65,8 @@ class JoySessionService:VoiceInteractionSessionService(){
         }
         private fun quick():Boolean=runCatching{
             val c=context
+            val notices=c.getSystemService(NotificationManager::class.java)?:return false
+            if(!notices.areNotificationsEnabled() || notices.getNotificationChannel("session")?.importance==NotificationManager.IMPORTANCE_NONE)return false
             if(!c.getSharedPreferences("setup",0).getBoolean("quickSky",false) ||
                c.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked!=false ||
                c.getSystemService(PowerManager::class.java)?.isInteractive!=true ||

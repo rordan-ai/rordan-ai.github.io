@@ -51,7 +51,8 @@ internal class WindowFeed(private val owner:SkydiveForeground,private val textur
                                 epoch=-1
                                 try{
                                     canvas.drawColor(Color.BLACK)
-                                    canvas.drawBitmap(bitmap,null,Rect(0,0,dims.first,dims.second),null)
+                                    val dest=owner.imageRect(bitmap.width,bitmap.height,dims.first,dims.second)
+                                    canvas.drawBitmap(bitmap,null,dest,null)
                                     if(valid(window,token))epoch=token
                                 }finally{surface.unlockCanvasAndPost(canvas)}
                                 failures=0
