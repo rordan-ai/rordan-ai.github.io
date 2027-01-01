@@ -1,0 +1,43 @@
+name: Joyride reader baseline
+on:
+  push:
+    branches: [joyride-0.6.16]
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise 0.6.15 feed selection
+        run: |
+          set -euo pipefail
+          mkdir check
+          if ! command -v kotlinc; then
+            curl -fsSL --retry 3 https://github.com/JetBrains/kotlin/releases/download/v2.1.21/kotlin-compiler-2.1.21.zip -o compiler.zip
+            unzip -q compiler.zip
+            export PATH=$PWD/kotlinc/bin:$PATH
+          fi
+          cp -r "$(dirname "$(readlink -f "$(command -v kotlinc)")")"/../{lib,bin} check/
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar -o check/junit.jar
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar -o check/hamcrest.jar
+          cat > Repro.kt <<'KT'
+          package inc.`fun`.joyride.skydive
+          fun main(){
+              for(label in listOf("Facebook logo","פייסבוק לוגו")){
+                  val nodes=listOf(VoiceIntent.Piece(label,15,heading=true),VoiceIntent.Piece("מחר ניפגש בפארק בשעה שמונה",240,"post_body"))
+                  val result=VoiceIntent.onScreen(VoiceIntent.read("הקרא לי את הפוסט הראשון בפייסבוק")!!,"com.facebook.katana",nodes)
+                  check(result==label)
+                  println("Reproduced: $result")
+              }
+          }
+          KT
+          kotlinc source/kernel/service/src/inc/fun/joyride/skydive/{VoiceIntent,ReadPosition}.kt Repro.kt -include-runtime -d baseline.jar
+          java -jar baseline.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: joy-kotlin-test-tools
+          path: check
+          retention-days: 1
