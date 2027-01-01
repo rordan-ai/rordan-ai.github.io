@@ -92,26 +92,42 @@ class SkydiveForeground : android.app.Service() {
     private fun direct()=peer!=null && SkyAudio.mode(getSharedPreferences("setup",0))==SkyAudio.DIRECT
     private var reading=false
     @Volatile internal var azure:AzureSpeech?=null
+    private var lastSpoken=""
     private var lastFeedback=-10000L
     private var lastWaze=-10000L
     private fun acknowledge(reply:String){
         if(reading || direct())return
         val now=SystemClock.elapsedRealtime()
+        if(reply==lastSpoken && now-lastFeedback<3000L)return
         if(reply.contains("וייז")){
             if(now-lastWaze<4500 && !reply.contains("מנווט"))return
             lastWaze=now
         }
+        lastSpoken=reply
         lastFeedback=now
         speak(reply)
     }
     private fun speak(text:String,done:()->Unit={}){
         val az=azure
-        if(az!=null)az.say(text,done) else speaker?.say(text){done()}
+        if(az!=null){
+            speaker?.cancel()
+            az.say(text,done){
+                if(active===this){
+                    val fallback=speaker?:inc.`fun`.joyride.HebrewSpeaker(this,false,{}).also{speaker=it;it.init()}
+                    fallback.say(text){done()}
+                }
+            }
+        } else speaker?.say(text){done()}
     }
     @Volatile private var windowEpoch=0L
     internal fun speechSamples(bytes:ByteArray,rate:Int,channels:Int){
+        if(speaking())return
         val epoch=windowEpoch
         azure?.samples(bytes,rate,channels){if(active===this && (epoch==windowEpoch || VoiceIntent.read(it)==null))command(it)}
+    }
+    internal fun transcript(text:String){
+        if(azure==null)command(text)
+        else if(VoiceIntent.read(text)==null)VoiceIntent.feedback(text)?.let{acknowledge(it)}
     }
     internal fun command(text:String){
         if(active!==this || direct() || (speaker==null && azure==null))return
@@ -202,8 +218,8 @@ class SkydiveForeground : android.app.Service() {
         controls?.announce(value.take(600))
         if(reading || direct())return
         if(peer==null){speak(value.take(1000));return}
-        if(azure!=null || SystemClock.elapsedRealtime()-lastFeedback<1800)return
-        val reply=VoiceIntent.feedback(value)?:return
+        if(SystemClock.elapsedRealtime()-lastFeedback<2200 || azure?.busy==true || speaking())return
+        val reply=VoiceIntent.actionLabel(value)?:return
         acknowledge(reply)
     }
     internal fun externalDispatch(method:String,q:JSONObject,done:(Boolean)->Unit){
@@ -292,7 +308,7 @@ class SkydiveForeground : android.app.Service() {
         if (active !== this) return
         main.removeCallbacks(deadline)
         controls?.connected(voice)
-        if(voice && peer!=null && !direct()) speaker?.say("אני מקשיבה"){}
+        if(voice && peer!=null && !direct() && (azure!=null || speaker!=null))speak("אני מקשיבה")
         val sky = peer
         if (voice && sky != null && bubble == null) {
             try {

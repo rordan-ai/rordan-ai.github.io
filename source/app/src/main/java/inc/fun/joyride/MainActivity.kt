@@ -481,7 +481,10 @@ class MainActivity : ComponentActivity() {
 
     private var sample:HebrewSpeaker?=null
     private var clip:android.media.MediaPlayer?=null
+    private var azurePreview:inc.`fun`.joyride.skydive.AzureSpeech?=null
     private fun stopSample(){
+        azurePreview?.close()
+        azurePreview=null
         val previous=sample
         sample=null
         runCatching { previous?.close() }
@@ -536,13 +539,13 @@ class MainActivity : ComponentActivity() {
                 stopSample()
                 val n=selection()
                 listOf(region,key,forget).forEach{it.visibility=if(n==4)View.VISIBLE else View.GONE}
-                test.visibility=if(n in 0..1)View.VISIBLE else View.GONE
+                test.visibility=if(n in 0..1 || n==4)View.VISIBLE else View.GONE
                 test.isEnabled=true
-                test.text=if(n==1)"בדיקת קול Android" else "השמעת דוגמה של הקול המובנה"
+                test.text=if(n==4)"בדיקת קול הילה מול Azure" else if(n==1)"בדיקת קול Android" else "השמעת דוגמה של הקול המובנה"
                 note.text=when(n){
                     0->"הקראה של טקסט שמתקבל מהשירות. קול עברי של Meta לשימוש לא מסחרי."
                     1->"הדוגמה תשתמש במנוע הדיבור של הטלפון. אם אינו זמין בשיחה יופעל הקול המובנה."
-                    4->"קול AI. שמירה מאשרת שליחת קטעי דיבור בשיחה לתמלול Microsoft ואת המשוב והטקסט המבוקש להקראה. ייתכן חיוב. השתמשו במפתח אישי. בדיקה תתבצע בשיחה הבאה."
+                    4->"קול AI. שמירה מאשרת שליחת קטעי דיבור בשיחה לתמלול Microsoft ואת המשוב והטקסט המבוקש להקראה. ייתכן חיוב. השתמשו במפתח אישי. הבדיקה שולחת משפט לדוגמה ל־Microsoft. אם ההשמעה תיכשל בשיחה, יופעל גיבוי קולי מקומי."
                     3->"השמע מגיע רק בשיחה חיה, אם השירות מחזיר קול. אין כאן דוגמה או בחירת דובר. למשוב בעברית בחרו בקול המובנה."
                     else->"התשובות לא יושמעו. בחירה זו אינה משתיקה את המיקרופון."
                 }
@@ -559,7 +562,16 @@ class MainActivity : ComponentActivity() {
                     note.text=if(ok)"ההשמעה הסתיימה" else "הקול שנבחר אינו זמין. נסו אפשרות אחרת."
                 }
                 try {
-                    if(selection()==0){
+                    if(selection()==4){
+                        val r=region.text.toString().trim().lowercase()
+                        val k=key.text.toString().trim().ifEmpty{vault.speechKey()}
+                        require(r.matches(Regex("[a-z0-9]{3,32}")) && k.matches(Regex("[a-zA-Z0-9_-]{20,256}")))
+                        val preview=inc.`fun`.joyride.skydive.AzureSpeech(r,k){note.text=it}
+                        azurePreview=preview
+                        preview.say("שלום, אני הילה. עכשיו אפשר לשמוע את המשוב הקולי.",
+                            {if(azurePreview===preview)finish(true)},
+                            {if(azurePreview===preview){stopSample();test.isEnabled=true}})
+                    }else if(selection()==0){
                         val player=checkNotNull(android.media.MediaPlayer.create(this,R.raw.joy_preview))
                         clip=player
                         player.setOnCompletionListener{if(clip===it)finish(true)}

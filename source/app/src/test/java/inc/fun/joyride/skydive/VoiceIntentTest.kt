@@ -91,4 +91,13 @@ class VoiceIntentTest {
         assertFalse(ticket.consume(id,101))
         assertFalse(ticket.consume(ticket.issue(200),5201))
     }
+
+    @Test fun feedbackWithAndWithoutSpeechTranscript(){
+        assertEquals("אני פותחת את וואטסאפ",VoiceIntent.feedback("בבקשה תפתחי לי את וואטסאפ."))
+        assertEquals("אני נכנסת לוייז",VoiceIntent.actionLabel("Opening Waze"))
+        assertEquals("אני מחפשת",VoiceIntent.actionLabel("Searching for private content"))
+        assertEquals("אני מקלידה",VoiceIntent.feedback("תכתבי הודעה לדורית"))
+        assertNull(VoiceIntent.actionLabel("תוכן הודעה פרטית"))
+        assertNull(VoiceIntent.feedback("תקריאי לי את ההודעה האחרונה"))
+    }
 }

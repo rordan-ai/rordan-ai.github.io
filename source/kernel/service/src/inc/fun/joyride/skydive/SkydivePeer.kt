@@ -81,7 +81,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
     // Serialize capture changes with activation and teardown on the peer worker.
     fun muteInput(off: Boolean, applied: () -> Unit) {
         pausedInput=off
-        owner.azure?.reset()
+        owner.azure?.mute()
         scope.launch {
             if (closed || !live) return@launch
             try {
@@ -133,7 +133,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
             val event=runCatching{JSONObject(data)}.getOrNull()
             if(localTranscript(event?.optString("type"))){
                 val t=event?.optString("transcript","").orEmpty()
-                main.post{if(!closed && live && owner.azure==null)owner.command(t)}
+                main.post{if(!closed && live && !pausedInput)owner.transcript(t)}
                 return // The control protocol rejects transcription events.
             }
             calls.post("event", data)

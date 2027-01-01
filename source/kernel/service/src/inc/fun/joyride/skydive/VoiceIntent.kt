@@ -3,15 +3,41 @@ package inc.`fun`.joyride.skydive
 internal object VoiceIntent {
     private fun clean(s:String)=s.replace(Regex("[.,!?״׳'׳:־-]+")," ").replace(Regex(" +")," ").trim()
     fun read(s:String)=Regex("^(?:(?:בבקשה|את יכולה|אפשר|תוכלי) )?(?:להקריא|לקרוא|הקריא|הקראי|הקרא|הקריאי|תקראי|תקריאי|תקריא|תקרא|קרא|קראי)(?: לי)?(?: את)? +(.+)$").matchEntire(clean(s).removePrefix("ג וי ").removePrefix("גוי ").removePrefix("אני רוצה ש"))?.groupValues?.get(1)
+    fun actionLabel(s:String):String? {
+        val t=clean(s).lowercase().removePrefix("אני ")
+        if(t.isBlank())return null
+        val verb=t.substringBefore(' ')
+        val rest=t.substringAfter(' ',"").removePrefix("את ")
+        val apps=mapOf("waze" to "וייז","whatsapp" to "וואטסאפ","facebook" to "פייסבוק","chrome" to "כרום","youtube" to "יוטיוב","google maps" to "גוגל מפות","telegram" to "טלגרם","gmail" to "ג׳ימייל","instagram" to "אינסטגרם","וייז" to "וייז","ווייז" to "וייז","וואטסאפ" to "וואטסאפ","פייסבוק" to "פייסבוק")
+        return when(verb){
+            "open","opening","launching","פותח","פותחת","פתיחת","נכנסת"->apps[rest.removePrefix("ל")]?.let{"אני נכנסת ל"+it}?:"אני פותחת את האפליקציה"
+            "searching","finding","מחפשת","מחפש","חיפוש"->"אני מחפשת"
+            "navigating","מנווט","מנווטת","ניווט"->"אני מתחילה ניווט"
+            "typing","writing","מקליד","מקלידה","כותבת"->"אני מקלידה"
+            "scrolling","גולל","גוללת"->"אני גוללת"
+            "reading","קוראת","מקריאה"->"אני בודקת את הטקסט במסך"
+            else->null
+        }
+    }
     fun feedback(s:String):String?{
-        val normalized=clean(s).replace(Regex("(?i)waze|ו+י+ז"),"וייז")
+        val normalized=clean(s).removePrefix("ג וי ").removePrefix("בבקשה ").replace(Regex("(?i)waze|ו+י+ז"),"וייז")
         val enter=Regex("^(?:בבקשה )?(?:כנסי?|היכנסי?|הכנסי?|תיכנסי?|תכנסי?|עברי?|תעברי?) (?:אל |לתוך |ל ?)?(.+)$").matchEntire(normalized)
         if(enter!=null)return "אני נכנסת ל"+enter.groupValues[1].take(60)
-        val text=s.replace(" וקח אותי"," קח אותי").trim().trimEnd('.','?').replace(Regex("(?i)waze|ו+י+ז"),"וייז")
+        when(normalized.substringBefore(' ')){
+            "חפש","חפשי","תחפש","תחפשי","מצא","מצאי","תמצאי"->return "אני מחפשת"
+            "לחץ","לחצי","תלחצי","הקישי"->return "אני לוחצת"
+            "כתוב","כתבי","תכתבי","הקלידי"->return "אני מקלידה"
+            "שלח","שלחי","תשלחי"->return "אני מכינה את ההודעה"
+            "גלול","גללי","תגללי"->return "אני גוללת"
+            "חזור","חזרי","תחזרי"->return "אני חוזרת"
+            "התקשר","התקשרי","תתקשרי"->return "אני פותחת את החייגן"
+        }
+        val text=normalized.replace(" וקח אותי"," קח אותי").trim().trimEnd('.','?').replace(Regex("(?i)waze|ו+י+ז"),"וייז")
         val nav=Regex("(?:קח אותי|קחי אותי|נווטי?|תנווטי?|סע|סעי) +(?:אל |ל)?(.+)").find(text)
-        val open=Regex("^(?:פתח|פתחי|תפתח|תפתחי|הפעל|הפעילי|open|opening|launching) +(?:את +)?(.+)",RegexOption.IGNORE_CASE).find(text)
+        val open=Regex("^(?:פתח|פתחי|תפתח|תפתחי|הפעל|הפעילי|תפעילי|תפעיל|open|opening|launching) +(?:לי +)?(?:את +)?(.+)",RegexOption.IGNORE_CASE).find(text)
         val app=open?.groupValues?.get(1)?.substringBefore(',')?.substringBefore(" קח")?.substringBefore(" נווט")?.trim()?.take(50)
-        return listOfNotNull(app?.let{"פותח את $it"},nav?.let{"מנווט ל"+it.groupValues[1].take(120)}).joinToString(". ").ifBlank{null}
+        val female=text.substringBefore(" ").endsWith("י")
+        return listOfNotNull(app?.let{if(female)"אני פותחת את $it" else "פותח את $it"},nav?.let{"מנווט ל"+it.groupValues[1].take(120)}).joinToString(". ").ifBlank{null}
     }
     data class Piece(val text:String,val top:Int,val id:String="",val heading:Boolean=false,val group:Int=-1)
     private fun message(q:String)=q.contains("הודע")
