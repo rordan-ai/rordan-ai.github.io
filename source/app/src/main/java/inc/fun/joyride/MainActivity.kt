@@ -650,6 +650,12 @@ class MainActivity : ComponentActivity() {
         options.menu.add("מדריך התקנה והפעלה").setOnMenuItemClickListener{dialog=guide();true}
         options.menu.add("מנוע AI · ${engine.title}").setOnMenuItemClickListener{chooseEngine();true}
         options.menu.add(serviceStatus()).setOnMenuItemClickListener{serviceInfo();true}
+        if(engine==Engine.SKY)options.menu.add("הקראת הטקסט הנגיש").setOnMenuItemClickListener{
+            dialog=AlertDialog.Builder(this).setTitle("הקראת הטקסט הנגיש")
+                .setMessage("במהלך שיחת Skydive, פתחו את האפליקציה הרצויה ולחצו על ☰ בפינה העליונה. בחרו בהקראה או בעצירה. ההקראה מוגבלת לטקסט נגיש בחלון מותר. במצב שקט ההקראה כבויה.")
+                .setPositiveButton("הגדרות קול"){_,_->feedbackSettings()}.setNegativeButton("סגירה",null).show()
+            true
+        }
         options.menu.add("משוב קולי").setOnMenuItemClickListener{feedbackSettings();true}
         options.menu.add(if(HeyJoy.running) "עצירת האזנה ברקע" else "הפעלת Hey Joy ברקע לשעה").setOnMenuItemClickListener {
             if(HeyJoy.running) {

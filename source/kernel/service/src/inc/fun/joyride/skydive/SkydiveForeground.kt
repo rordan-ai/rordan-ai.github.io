@@ -91,6 +91,7 @@ class SkydiveForeground : android.app.Service() {
     internal fun speaking()=speaker?.busy==true
     private fun direct()=peer!=null && SkyAudio.mode(getSharedPreferences("setup",0))==SkyAudio.DIRECT
     private var reading=false
+        set(value){field=value;bubble?.reading(value)}
     private var lastFeedback=-10000L
     private fun readScreen(){
         if(active!==this)return
@@ -270,7 +271,7 @@ class SkydiveForeground : android.app.Service() {
             peer?.resize(captureSize())
         }
         controls?.targetChanged(next != null)
-        if(next==null || ((reading || peer==null) && target?.app!=next.app)){
+        if(next==null || (reading && target?.id!=next.id) || ((reading || peer==null) && target?.app!=next.app)){
             reading=false
             speaker?.cancel()
         }

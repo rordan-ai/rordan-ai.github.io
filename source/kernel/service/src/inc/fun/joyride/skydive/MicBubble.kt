@@ -53,7 +53,38 @@ internal class MicBubble(private val service: SkydiveWindows, val readScreen: ()
         button.contentDescription = if(off) "המיקרופון מושתק. לחיצה להפעלה" else "המיקרופון פעיל. לחיצה להשתקה"
         button.invalidate()
     }
+    private val menuParams=LayoutParams(LayoutParams.WRAP_CONTENT,LayoutParams.WRAP_CONTENT,
+        LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,LayoutParams.FLAG_NOT_FOCUSABLE or
+        LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_SECURE,PixelFormat.TRANSLUCENT).apply{
+        gravity=Gravity.TOP or Gravity.RIGHT
+        x=(12*d).toInt()
+        y=(72*d).toInt()
+    }
+    private val menu=android.widget.LinearLayout(service).apply{
+        orientation=android.widget.LinearLayout.VERTICAL
+        gravity=Gravity.RIGHT
+    }
+    private val action=Button(service).apply {
+        text="הקראת הטקסט הנגיש"
+        visibility=View.GONE
+        setOnClickListener { visibility=View.GONE;readScreen() }
+    }
+    fun reading(active:Boolean){
+        action.text=if(active)"עצירת ההקראה" else "הקראת הטקסט הנגיש"
+    }
     fun show() {
+        val hamburger=Button(service).apply{
+            text="☰"
+            contentDescription="תפריט הקראה"
+            textSize=22f
+            setPadding(0,0,0,0)
+            setOnClickListener {
+                action.visibility=if(action.visibility==View.VISIBLE)View.GONE else View.VISIBLE
+            }
+        }
+        menu.addView(hamburger,size,size)
+        menu.addView(action)
+        wm.addView(menu,menuParams)
         button.background = null
         button.setPadding(0,0,0,0)
         button.setOnClickListener {
@@ -86,10 +117,7 @@ internal class MicBubble(private val service: SkydiveWindows, val readScreen: ()
                         wm.updateViewLayout(view,params)
                     }
                 }
-                MotionEvent.ACTION_UP -> if(!drag) {
-                    if(e.eventTime-e.downTime>=ViewConfiguration.getLongPressTimeout())readScreen()
-                    else view.performClick()
-                }
+                MotionEvent.ACTION_UP -> if(!drag) view.performClick()
             }
             true
         }
@@ -97,12 +125,18 @@ internal class MicBubble(private val service: SkydiveWindows, val readScreen: ()
         wm.addView(button,params)
     }
     fun covers(x:Int,y:Int):Boolean {
+        if(menu.isAttachedToWindow){
+            val pos=IntArray(2)
+            menu.getLocationOnScreen(pos)
+            if(x in pos[0]-2..pos[0]+menu.width+2 && y in pos[1]-2..pos[1]+menu.height+2)return true
+        }
         if(!button.isAttachedToWindow) return true
         val loc=IntArray(2)
         button.getLocationOnScreen(loc)
         return x in (loc[0]-2)..(loc[0]+size+2) && y in (loc[1]-2)..(loc[1]+size+2)
     }
     fun close() {
+        if(menu.parent!=null)runCatching{wm.removeViewImmediate(menu)}
         if(button.parent!=null) runCatching { wm.removeViewImmediate(button) }
     }
 }
