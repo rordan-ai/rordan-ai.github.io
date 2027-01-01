@@ -80,6 +80,10 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
 
     // Serialize capture changes with activation and teardown on the peer worker.
     fun muteInput(off: Boolean, applied: () -> Unit) {
+        pausedInput=off
+        micRevision++
+        speechStarts.clear()
+        owner.azure?.mute()
         scope.launch {
             if (closed || !live) return@launch
             try {
@@ -98,6 +102,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
             }
         }
     }
+    @Volatile private var pausedInput=false
     private val pulse = MicPulse()
     private fun monitorMic() {
         scope.launch {
@@ -119,6 +124,8 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                 state == PeerConnectionState.CLOSED) finish("Connection lost")
         }
     }
+    @Volatile private var micRevision=0L
+    private val speechStarts=java.util.concurrent.ConcurrentHashMap<String,Long>()
     private val listener = object : DataChannel.Observer {
         override fun onBufferedAmountChange(previous: Long) {}
         override fun onStateChange() {
@@ -127,6 +134,29 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
         override fun onMessage(buffer: DataChannel.Buffer) {
             if (buffer.binary || buffer.data.remaining() > 65536) return finish("Invalid message")
             val data = Charsets.UTF_8.decode(buffer.data).toString()
+            val event=runCatching{JSONObject(data)}.getOrNull()
+            val type=event?.optString("type")
+            val item=event?.optString("item_id").orEmpty()
+            if(type=="input_audio_buffer.speech_started"){
+                if(live && !closed && !pausedInput && item.length in 1..256){
+                    if(speechStarts.size>=32)speechStarts.clear()
+                    speechStarts[item]=owner.windowEpoch
+                }
+                return
+            }
+            if(type=="input_audio_buffer.speech_stopped" || type=="input_audio_buffer.committed")return
+            if(type=="conversation.item.input_audio_transcription.delta")return
+            if(type=="conversation.item.input_audio_transcription.failed"){
+                speechStarts.remove(item)
+                return
+            }
+            if(localTranscript(type)){
+                val revision=micRevision
+                val expected=speechStarts.remove(item)
+                val t=event?.optString("transcript","").orEmpty()
+                main.post{if(!closed && live && !pausedInput && revision==micRevision)owner.transcript(t,expected)}
+                return // The control protocol rejects transcription events.
+            }
             calls.post("event", data)
         }
     }
@@ -149,7 +179,9 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                 val builder = PeerConnectionFactory.builder().setVideoEncoderFactory(encoder)
                     .setVideoDecoderFactory(HardwareVideoDecoderFactory(context))
                 val device = if (voice) JavaAudioDeviceModule.builder(owner.applicationContext)
-                    .setSamplesReadyCallback { pulse.tick(SystemClock.elapsedRealtime()) }
+                    .setSamplesReadyCallback { pulse.tick(SystemClock.elapsedRealtime())
+                        if(live&&!closed&&!pausedInput)owner.speechSamples(it.data,it.sampleRate,it.channelCount)
+                    }
                     .createAudioDeviceModule() else null
                 val f = try {
                     if (device != null) builder.setAudioDeviceModule(device)

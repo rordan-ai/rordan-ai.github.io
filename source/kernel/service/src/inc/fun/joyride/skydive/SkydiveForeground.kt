@@ -75,6 +75,12 @@ class SkydiveForeground : android.app.Service() {
         val t=target?:return false
         return active===this && generation>=0 && runCatching {ax.target()==t}.getOrDefault(false)
     }
+    internal fun imageRect(bw:Int,bh:Int,w:Int,h:Int):Rect {
+        val area=target?.bounds ?: return Rect(0,0,w,h)
+        if(area.isEmpty || bw==screen.width() && bh==screen.height())return Rect(0,0,w,h)
+        return Rect(area.left*w/screen.width(),area.top*h/screen.height(),
+            area.right*w/screen.width(),area.bottom*h/screen.height())
+    }
     internal fun windowService()=ax
     private var controls: SkydiveOverlays? = null
     private var gesture: SkydiveGesture? = null
@@ -88,11 +94,182 @@ class SkydiveForeground : android.app.Service() {
         return runCatching{ax.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));true}.getOrDefault(false)
     }
     private var speaker:inc.`fun`.joyride.HebrewSpeaker?=null
-    internal fun speaking()=speaker?.busy==true
-    internal fun tell(value:String) {
+    internal fun speaking()=reading || speaker?.busy==true || azure?.busy==true
+    private fun voiced()=speaker!=null || azure!=null
+    private var protectUntil=0L
+    private fun protectedRead()=reading || SystemClock.elapsedRealtime()<protectUntil
+    private fun endRead(){
+        reading=false
+        protectUntil=SystemClock.elapsedRealtime()+900L
+    }
+    private fun direct()=peer!=null && SkyAudio.mode(getSharedPreferences("setup",0))==SkyAudio.DIRECT
+    @Volatile private var reading=false
+    @Volatile internal var azure:AzureSpeech?=null
+    private var lastSpoken=""
+    private var lastFeedback=-10000L
+    private var lastWaze=-10000L
+    private fun acknowledge(reply:String){
+        if(protectedRead() || direct())return
+        val now=SystemClock.elapsedRealtime()
+        if(reply==lastSpoken && now-lastFeedback<3000L)return
+        if(reply.contains("וייז")){
+            if(now-lastWaze<4500 && !reply.contains("מנווט"))return
+            lastWaze=now
+        }
+        lastSpoken=reply
+        lastFeedback=now
+        speak(reply)
+    }
+    private fun speak(text:String,done:()->Unit={}){
+        val az=azure
+        if(az!=null){
+            speaker?.cancel()
+            az.say(text,done){
+                if(active===this){
+                    val fallback=speaker?:inc.`fun`.joyride.HebrewSpeaker(this,false,{}).also{speaker=it;it.init()}
+                    fallback.say(text){done()}
+                }
+            }
+        } else speaker?.say(text){done()}
+    }
+    @Volatile internal var windowEpoch=0L
+        private set
+    internal fun speechSamples(bytes:ByteArray,rate:Int,channels:Int){
+        if(reading || speaker?.busy==true)return
+        val epoch=windowEpoch
+        azure?.samples(bytes,rate,channels){
+            if(active===this){
+                if(VoiceIntent.read(it)!=null)handleRead(it,epoch) else command(it)
+            }
+        }
+    }
+    internal fun transcript(text:String,expected:Long?){
+        if(active!==this || direct())return
+        if(azure==null) {
+            if(!handleRead(text,expected))command(text)
+        }else if(VoiceIntent.read(text)==null)VoiceIntent.feedback(text)?.let{acknowledge(it)}
+    }
+    internal fun handleRead(text:String,expected:Long?):Boolean{
+        val req=VoiceIntent.read(text)?:return false
+        if(active!==this || direct() || reading)return true
+        protectUntil=SystemClock.elapsedRealtime()+1800L
+        if(!voiced()){
+            controls?.announce("הקול מושתק. להקראה בחרו קול בתפריט משוב קולי")
+            return true
+        }
+        if(req.isBlank()){
+            speak("מה להקריא? אפשר לומר, ההודעה שלפני האחרונה")
+            return true
+        }
+        if(expected==null || expected!=windowEpoch){
+            speak("המסך השתנה או לא זוהה בזמן הדיבור. בקשו שוב כשהתוכן מוצג")
+            return true
+        }
+        readScreen(req)
+        return true
+    }
+    internal fun command(text:String){
+        if(active!==this || direct() || (speaker==null && azure==null))return
+        if(handleRead(text,windowEpoch))return
+        protectUntil=0L
+        VoiceIntent.feedback(text)?.let{acknowledge(it)}
+    }
+    private val reader=java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var readId=0L
+    private fun readScreen(request:String){
+        if(active!==this || reading)return
+        val requestedEpoch=windowEpoch
+        observe()
+        if(!sameReadWindow(requestedEpoch,windowEpoch)){
+            speak("המסך השתנה. בקשו שוב כשהתוכן מוצג")
+            return
+        }
+        val t=target
+        if(t==null || !stillFocused() || isBlocked(t.app) || t.app=="com.android.systemui"){
+            speak("אין כרגע חלון זמין להקראה. פתחו את התוכן ובקשו שוב")
+            return
+        }
+        // Discard commands based on a pre-read picture. Keep the current app in focus.
+        interruptInput()
+        val id=++readId
+        val epoch=windowEpoch
+        val bounds=Rect(screen)
+        reading=true
+        fun current()=active===this && epoch==windowEpoch && id==readId
+        val timeout=Runnable{
+            if(current()){
+                readId++
+                reading=false
+                speak("המסך לא החזיר טקסט בזמן")
+            }
+        }
+        main.postDelayed(timeout,4200L)
+        fun attempt(retry:Boolean){
+            if(!current())return
+            reader.execute{
+                var hint="לא נמצא טקסט נגיש בחלון הזה"
+                val content=runCatching {
+                    if(!current())return@runCatching null
+                    val root=ax.windows.firstOrNull{it.id==t.id && it.isFocused && it.isActive && it.displayId==0}?.root?:return@runCatching null
+                    val items=mutableListOf<VoiceIntent.Piece>()
+                    val until=SystemClock.elapsedRealtime()+(if(retry)1100L else 2200L)
+                    var remaining=if(retry)800 else 1600
+                    var groups=0
+                    fun visit(node:android.view.accessibility.AccessibilityNodeInfo,depth:Int,parent:Int=-1){
+                        if(!current() || SystemClock.elapsedRealtime()>until){remaining=0;return}
+                        if(--remaining<0 || depth>36 || node.windowId!=t.id || node.packageName?.toString()!=t.app ||
+                            node.isPassword || node.isEditable || node.isAccessibilityDataSensitive)return
+                        val id=node.viewIdResourceName.orEmpty().substringAfterLast('/').lowercase()
+                        val group=if(node.collectionItemInfo!=null || (parent<0 && node.isClickable && node.childCount in 1..16))groups++ else parent
+                        val box=Rect()
+                        node.getBoundsInScreen(box)
+                        if(!node.isVisibleToUser && !box.isEmpty && !Rect.intersects(box,bounds))return
+                        if(node.isVisibleToUser && Rect.intersects(box,bounds)){
+                            val text=node.text?.toString()?.trim().orEmpty().ifBlank{
+                                if((node.childCount==0 || node.isHeading || id.contains("message") || id.contains("post")) && !node.className.toString().endsWith("Button"))node.contentDescription?.toString()?.trim().orEmpty() else ""
+                            }
+                            if(text.isNotBlank())items.add(VoiceIntent.Piece(text.take(1000),box.top,id,node.isHeading,group))
+                        }
+                        for(i in 0 until minOf(node.childCount,remaining)){
+                            if(remaining<=0 || !current())break
+                            node.getChild(i)?.let{visit(it,depth+1,group)}
+                        }
+                    }
+                    visit(root,0)
+        
+                    if(remaining<=0)hint="לא הצלחתי לסרוק את כל התוכן בזמן. גללו לפריט המבוקש ונסו שוב"
+                    else if(items.isNotEmpty())hint="מצאתי טקסט במסך, אבל לא זיהיתי את הפריט שביקשת"
+                    val result=if(remaining<=0 || !current())null else VoiceIntent.onScreen(request,t.app,items)?.take(1400)
+                    if(result==null && remaining>0 && items.isNotEmpty() && (ReadPosition.parse(request)?.index?:0)>0)
+                        hint="לא זיהיתי מספיק פריטים מתאימים במסך. גללו כדי להציג את ההודעה המבוקשת ובקשו שוב"
+                    result
+                }.getOrNull()
+                main.post{
+                    if(!current())return@post
+                    if(!stillFocused() || target!=t || isBlocked(t.app)){
+                        main.removeCallbacks(timeout)
+                        reading=false
+                        return@post
+                    }
+                    if(content.isNullOrBlank() && retry){
+                        main.postDelayed({attempt(false)},320L)
+                        return@post
+                    }
+                    main.removeCallbacks(timeout)
+                    speak(content?.takeIf{it.isNotBlank()}?:hint){if(current())endRead()}
+                }
+            }
+        }
+        attempt(true)
+    }
+    internal fun tell(value:String){
         if(active!==this)return
-        controls?.announce(value.take(600))
-        speaker?.say(value.take(1000)){ok->if(!ok && active===this)MainActivity.update("ההקראה נכשלה. נסו קול אחר במשוב קולי")}
+        if(ReadOutput.caption(voiced() || direct(),protectedRead()))controls?.announce(value.take(600))
+        if(protectedRead() || direct() || (peer!=null && azure?.recognizing==true))return
+        if(peer==null){speak(value.take(1000));return}
+        if(SystemClock.elapsedRealtime()-lastFeedback<2200 || azure?.busy==true || speaking())return
+        val reply=VoiceIntent.actionLabel(value)?:return
+        acknowledge(reply)
     }
     internal fun externalDispatch(method:String,q:JSONObject,done:(Boolean)->Unit){
         if(external==null || w<=0 || h<=0)return done(false)
@@ -138,12 +315,27 @@ class SkydiveForeground : android.app.Service() {
             .setContentTitle(getString(R.string.session_active)).setContentText("לחצו לעצירת המיקרופון, השיתוף והשליטה")
             .setContentIntent(stop).setOngoing(true).build()
         val audio = if (task.isEmpty()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
-        startForeground(1, note, audio)
+        if(intent?.getBooleanExtra("quick",false)==true && (!manager.areNotificationsEnabled() ||
+            manager.getNotificationChannel("session")?.importance==NotificationManager.IMPORTANCE_NONE ||
+            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked!=false ||
+            getSystemService(PowerManager::class.java)?.isInteractive!=true)){
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        try{startForeground(1, note, audio)}catch(_:RuntimeException){
+            Toast.makeText(this,"לא ניתן להפעיל שיחה. בדקו את הרשאת המיקרופון ופתחו את Joy",Toast.LENGTH_LONG).show()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         current.value = this
         registerReceiver(locked, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
         try {
             val settings=getSharedPreferences("setup",MODE_PRIVATE)
-            if(if(selected==Engine.SKY) SkyAudio.mode(settings)==SkyAudio.READ
+            if(selected==Engine.SKY && SkyAudio.preference(settings)==4){
+                azure=AzureSpeech(settings.getString("azRegion","")!!,vault.speechKey()){
+                    Toast.makeText(this,it,Toast.LENGTH_LONG).show()
+                }
+            }else if(if(selected==Engine.SKY) SkyAudio.mode(settings)==SkyAudio.READ
                 else selected!=Engine.LIVE && settings.getBoolean("spoken66",false)){
                 val androidVoice=if(selected==Engine.SKY)SkyAudio.preference(settings)==1 else settings.getBoolean("ttsNetwork",false)
                 speaker=inc.`fun`.joyride.HebrewSpeaker(this,androidVoice,{MainActivity.update(it)}).also{it.init()}
@@ -155,7 +347,7 @@ class SkydiveForeground : android.app.Service() {
             gesture = SkydiveGesture(ax, screen, controls!!, timing.getJSONObject("input").getLong("skydiveHoldMs"))
             MainActivity.update(getString(R.string.connecting))
             StartWidget.refresh(this)
-            check(ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
+            if(intent?.getBooleanExtra("quick",false)!=true)check(ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
             main.postDelayed(deadline, if(selected==Engine.SKY)handshake.toLong() else 30000L)
             if(selected==Engine.SKY) peer = SkydivePeer(this, task, captureSize()).also { it.start() }
             else {
@@ -175,8 +367,8 @@ class SkydiveForeground : android.app.Service() {
     fun connected(voice: Boolean) {
         if (active !== this) return
         main.removeCallbacks(deadline)
-        controls?.connected(voice)
-        if(voice && peer!=null) speaker?.say("אני מקשיבה"){}
+        controls?.connected(false)
+        if(voice && peer!=null && !direct() && (azure!=null || speaker!=null))speak("אני מקשיבה")
         val sky = peer
         if (voice && sky != null && bubble == null) {
             try {
@@ -222,11 +414,30 @@ class SkydiveForeground : android.app.Service() {
             peer?.resize(captureSize())
         }
         controls?.targetChanged(next != null)
-        if(next==null || (peer==null && target?.app!=next.app))speaker?.cancel()
+        if(next==null || (reading && target?.id!=next.id) || ((reading || peer==null) && target?.app!=next.app)){
+            readId++
+            if(reading)azure?.cancel()
+            reading=false
+            speaker?.cancel()
+        }
+        if(target?.id!=next?.id || target?.app!=next?.app){windowEpoch++;azure?.reset();if(reading)azure?.cancel()}
+        val enteredWaze=next?.app=="com.waze" && target?.app!="com.waze"
         target = next
+        if(enteredWaze && peer!=null && !isBlocked("com.waze"))acknowledge("אני נכנסת לוייז")
         interruptInput()
     }
 
+    internal fun touchStarted(){
+        windowEpoch++
+        azure?.reset()
+        if(reading){
+            readId++
+            azure?.cancel()
+            speaker?.cancel()
+            endRead()
+        }
+        interruptInput()
+    }
     fun interruptInput() {
         generation = if (target == null) -1L else ++serial
         gesture?.cancel()
@@ -252,7 +463,9 @@ class SkydiveForeground : android.app.Service() {
         return true
     }
 
-    fun dispatch(method: String, p: JSONObject, done: (Boolean) -> Unit) {
+    fun dispatch(method: String, p: JSONObject, reply: (Boolean) -> Unit) {
+        val once=Once(reply)
+        val done:(Boolean)->Unit=once::finish
         if (active !== this) return done(false)
         if (method == "drag" && p.optString("phase") == "cancel") {
             gesture?.cancel(p.optLong("gesture_id", -1))
@@ -261,11 +474,13 @@ class SkydiveForeground : android.app.Service() {
         observe()
         val window = target ?: return done(false)
         if (!stillFocused() || p.optLong("input_window", -1) != generation || w == 0) return done(false)
+        if(ReadOutput.rejectEdit(method,protectedRead(),azure?.recognizing==true))return done(false)
+        if(method=="skydive_ink" && ReadOutput.skipInk(voiced() || direct(),protectedRead(),p.optString("text"),p.optBoolean("clear")))return done(true)
         // Shortcuts and typing can start an action without moving the pointer.
         if (method == "press_key" || method == "type_text") controls?.dismissGreeting()
         try {
             when (method) {
-                "skydive_label" -> {val text=p.getString("text");tell(inc.`fun`.joyride.SpokenReply.forWindow(text,target?.app));done(true)}
+                "skydive_label" -> {tell(p.getString("text"));done(true)}
                 "skydive_ink" -> done(controls?.draw(p, w, h) == true)
                 "type_text" -> done(SkydiveEditor.apply(ax, window, p, p.getString("text")))
                 "press_key" -> done(when (p.getString("key").lowercase()) {
@@ -286,14 +501,17 @@ class SkydiveForeground : android.app.Service() {
 
     fun end(reason: String? = null, timedOut: Boolean = false, accessDenied: Boolean = false) {
         if (active !== this) return
+        runCatching { gesture?.cancel() }
         current.value = null
+        readId++
+        reader.shutdownNow()
         bubble?.close()
         bubble=null
         ax.clearBinding()
         generation = -1
         main.removeCallbacksAndMessages(null)
-        gesture?.cancel()
         unregisterReceiver(locked)
+        azure?.close();azure=null
         speaker?.close();speaker=null
         external?.close();external=null
         peer?.close()

@@ -38,6 +38,7 @@ internal class ExternalSession(private val owner:SkydiveForeground,private val a
         if(!current())return
         val r=try{SpeechRecognizer.createSpeechRecognizer(owner)}catch(_:Exception){owner.end("זיהוי הדיבור לא זמין");return}
         speech=r
+        var startedIn=owner.windowEpoch
         fun finish(command:String?,error:Int=0){
             if(speech!==r || !current())return
             wait?.cancel()
@@ -49,7 +50,7 @@ internal class ExternalSession(private val owner:SkydiveForeground,private val a
             scope.launch{
                 if(!command.isNullOrBlank()){
                     if(command.trim() in setOf("סיים שיחה","עצור שיחה","הפסק שיתוף")){owner.end();return@launch}
-                    try { runCommand(command.take(1500)) }
+                    try { if(!owner.handleRead(command,startedIn))runCommand(command.take(1500)) }
                     catch(e:CancellationException){throw e}
                     catch(e:ProviderFailure){owner.end(e.reason);return@launch}
                     catch(_:Exception){if(current())owner.tell("לא התקבלה פעולה תקינה · בדקו את החיבור והמודל")}
@@ -61,7 +62,7 @@ internal class ExternalSession(private val owner:SkydiveForeground,private val a
         }
         r.setRecognitionListener(object:RecognitionListener{
             override fun onReadyForSpeech(p:Bundle?) {}
-            override fun onBeginningOfSpeech(){}
+            override fun onBeginningOfSpeech(){startedIn=owner.windowEpoch}
             override fun onRmsChanged(v:Float){}
             override fun onBufferReceived(b:ByteArray?){}
             override fun onEndOfSpeech(){}
@@ -144,3 +145,4 @@ internal class ExternalSession(private val owner:SkydiveForeground,private val a
         owner.tell("בוצעו חמישה שלבים · אפשר לתת פקודה נוספת")
     }
 }
+

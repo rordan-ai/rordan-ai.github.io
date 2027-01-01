@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
     private fun chooseEngine() {
         if(live || pendingStart || signing)return
         dialog=engineDialog {
+            setup.edit().remove("quickSky").apply()
             accessDenied=false
             awaitingLogin=false
             denialPending=false
@@ -102,6 +103,30 @@ class MainActivity : ComponentActivity() {
     private var accessStep = AccessStep.INTRO
     private var accessDenied = false
     private var widgetStart = false
+    private var quickAt=-1L
+    private fun readLaunch(i:Intent):Boolean {
+        quickAt=-1L
+        if(i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY!=0)return false
+        if(i.component?.className=="$packageName.AssistantStart"){
+            quickAt=i.getLongExtra("issued",-1L)
+            return true
+        }
+        return isWidgetStart(i)
+    }
+    private fun quickSetting(){
+        if(setup.getBoolean("quickSky",false)){
+            setup.edit().remove("quickSky").apply()
+            return
+        }
+        dialog=AlertDialog.Builder(this).setTitle("הפעלה מיידית בכפתור הצד ובקול")
+            .setMessage("כשהטלפון פתוח ו־Joy היא העוזרת הראשית, לחיצה על כפתור הצד או זיהוי מילת ההשכמה בזמן המתנה יפעילו את Joy. בהפעלה, Joy תשתף מיד מיקרופון ותמונות חלון עם ChatGPT ותוכל לפעול ללא אישור נוסף. גם אפליקציות חדשות מותרות אם לא נחסמו. לחצו על ההתראה לעצירה. כל אדם ליד המכשיר או זיהוי שגוי עלולים להתחיל שיתוף.")
+            .setNegativeButton("ביטול",null)
+            .setNeutralButton("אפליקציות חסומות"){_,_->editBlocks(false)}
+            .setPositiveButton("אישור והפעלה"){_,_->
+                if(engine==Engine.SKY && ready && !live && GuardList.save(this,GuardList.blocked(this)))
+                    setup.edit().putBoolean("quickSky",true).apply()
+            }.show()
+    }
     private var offerWidget = false
     private var pendingStart = false
     private var popup: PopupMenu? = null
@@ -123,13 +148,14 @@ class MainActivity : ComponentActivity() {
         pages = FrameLayout(this)
         container.addView(pages, MATCH_PARENT, MATCH_PARENT)
         setContentView(container)
+        returnToSetup=state?.getBoolean("returnToSetup")==true
         unwrapped = state?.getBoolean("unwrapped") == true
         awaitingLogin = state?.getBoolean("awaitingLogin") ?: signing
         accessStep = state?.getString("accessStep")?.let(AccessStep::valueOf) ?: AccessStep.INTRO
         pendingStart = state?.getBoolean("pendingStart") == true
         controlsWait.deadline = state?.getLong("controlsDeadline") ?: 0L
         accessDenied = state?.getBoolean("accessDenied") == true
-        widgetStart = state?.getBoolean("widgetStart") ?: isWidgetStart(intent)
+        widgetStart = state?.getBoolean("widgetStart") ?: readLaunch(intent)
         val saved = state?.getString("page")?.let(Page::valueOf)
         show(when {
             live -> Page.HOME
@@ -143,6 +169,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
+        out.putBoolean("returnToSetup",returnToSetup)
         out.putString("page", page.name)
         out.putBoolean("unwrapped", (current as? WelcomeView)?.unwrapped ?: unwrapped)
         out.putBoolean("awaitingLogin", awaitingLogin)
@@ -154,6 +181,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun show(next: Page, rebuild: Boolean = false) {
+        if(next==Page.ACCESS && ready && controlsEnabled){
+            setup.edit().putBoolean("finished",true).apply()
+            val resume=pendingStart
+            pendingStart=false
+            accessStep=AccessStep.INTRO
+            show(Page.HOME,true)
+            if(resume)startVoice()
+            return
+        }
         if (::page.isInitialized && page == next && !rebuild) return
         offerWidget = false
         page = next
@@ -175,7 +211,18 @@ class MainActivity : ComponentActivity() {
                 if (live) SkydiveForeground.active?.end() else startVoice()
             }, ::options) { browse(Uri.parse("https://discord.gg/qYBbGmwBhr")) }
         }
-        pages.addView(screen, MATCH_PARENT, MATCH_PARENT)
+        pages.findViewWithTag<View>("initial-setup")?.let{pages.removeView(it)}
+        if(next!=Page.HOME){
+            val setupButton=Button(this).apply{
+                tag="initial-setup"
+                text="☰  הפעלה ראשונית"
+                setOnClickListener{setupList()}
+            }
+            pages.addView(setupButton,0,FrameLayout.LayoutParams(MATCH_PARENT,dp(52)))
+        }
+        pages.addView(screen,FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT).apply{
+            if(next!=Page.HOME)topMargin=dp(52)
+        })
         if (intro != null) {
             // Cover the greeting in place. Joy stays at his final pose until the new page passes.
             intro.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -229,7 +276,7 @@ class MainActivity : ComponentActivity() {
             controlsWait.deadline = 0L
             return show(Page.SIGN_IN)
         }
-        if (page == Page.ACCESS && (accessStep != AccessStep.INTRO || pendingStart) && controlsEnabled) return finishSetup()
+        if (page == Page.ACCESS && ready && controlsEnabled) return finishSetup()
         when (val view = current) {
             is SetupView -> if (page == Page.SIGN_IN) {
                 val title = "חיבור למנוע AI"
@@ -240,8 +287,8 @@ class MainActivity : ComponentActivity() {
                     signInError ?: "בחרו ChatGPT, Gemini Live, Gemini, Claude, OpenRouter או Ollama",
                     "בחירת חיבור")
             } else {
-                val title = "I can use any app you ask me to"
                 val controls = getString(R.string.controls_name)
+                val title = "יש להפעיל נגישות עבור $controls"
                 if (controlsEnabled) view.show(title, "You can turn off $controls in Accessibility at any time.", "Continue")
                 else if (accessStep != AccessStep.INTRO)
                     view.showAccessHelp(accessStep == AccessStep.RETRY, ::openAppInfo, ::showAccessGuide, accessGuide)
@@ -381,7 +428,7 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
             accessStep = AccessStep.RETRY
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "Touch and hold Joyride, then tap App info.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "לחצו לחיצה ארוכה על סמל Joy ובחרו App info (ⓘ).", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -447,7 +494,10 @@ class MainActivity : ComponentActivity() {
 
     private var sample:HebrewSpeaker?=null
     private var clip:android.media.MediaPlayer?=null
+    private var azurePreview:inc.`fun`.joyride.skydive.AzureSpeech?=null
     private fun stopSample(){
+        azurePreview?.close()
+        azurePreview=null
         val previous=sample
         sample=null
         runCatching { previous?.close() }
@@ -483,10 +533,17 @@ class MainActivity : ComponentActivity() {
         }else{
             val sky=engine==Engine.SKY
             label(if(sky)"ChatGPT · בחירת הקול לשיחה הבאה" else "הקראת תשובות בעברית")
-            val titles=mutableListOf("קול עברי מובנה · מומלץ","קול Android · ייתכן עיבוד ברשת","ללא משוב קולי")
-            if(sky)titles.add("שמע ישיר מ־Skydive")
+            val titles=mutableListOf("קול עברי מובנה","קול Android · ייתכן עיבוד ברשת","ללא משוב קולי")
+            if(sky)titles.addAll(listOf("שמע ישיר מ־Skydive","Microsoft Azure · הילה בעברית"))
             val old=if(sky)SkyAudio.preference(setup) else if(!setup.getBoolean("spoken66",false))2 else if(setup.getBoolean("ttsNetwork",false))1 else 0
             val group=choice(titles,old)
+            val region=EditText(this).apply{hint="Azure Region";setText(setup.getString("azRegion",""));isSaveEnabled=false}
+            val key=EditText(this).apply{hint=if(vault.hasSpeech())"מפתח שמור" else "Azure Speech Key";inputType=129;isSaveEnabled=false;importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO}
+            val forget=Button(this).apply{text="מחיקת מפתח Azure";setOnClickListener{
+                vault.removeSpeech();key.setText("");key.hint="Azure Speech Key"
+                if(SkyAudio.preference(setup)==4)setup.edit().putInt("voice610",2).apply()
+            }}
+            listOf(region,key,forget).forEach{pane.addView(it)}
             fun selection()=group.indexOfChild(group.findViewById<View>(group.checkedRadioButtonId))
             val note=label("")
             val test=Button(this)
@@ -494,12 +551,14 @@ class MainActivity : ComponentActivity() {
             fun update(){
                 stopSample()
                 val n=selection()
-                test.visibility=if(n in 0..1)View.VISIBLE else View.GONE
+                listOf(region,key,forget).forEach{it.visibility=if(n==4)View.VISIBLE else View.GONE}
+                test.visibility=if(n in 0..1 || n==4)View.VISIBLE else View.GONE
                 test.isEnabled=true
-                test.text=if(n==1)"בדיקת קול Android" else "השמעת דוגמה של הקול המובנה"
+                test.text=if(n==4)"בדיקת קול הילה מול Azure" else if(n==1)"בדיקת קול Android" else "השמעת דוגמה של הקול המובנה"
                 note.text=when(n){
                     0->"הקראה של טקסט שמתקבל מהשירות. קול עברי של Meta לשימוש לא מסחרי."
                     1->"הדוגמה תשתמש במנוע הדיבור של הטלפון. אם אינו זמין בשיחה יופעל הקול המובנה."
+                    4->"קול AI. שמירה מאשרת שליחת קטעי דיבור בשיחה לתמלול Microsoft ואת המשוב והטקסט המבוקש להקראה. ייתכן חיוב. השתמשו במפתח אישי. הבדיקה שולחת משפט לדוגמה ל־Microsoft. אם ההשמעה תיכשל בשיחה, יופעל גיבוי קולי מקומי."
                     3->"השמע מגיע רק בשיחה חיה, אם השירות מחזיר קול. אין כאן דוגמה או בחירת דובר. למשוב בעברית בחרו בקול המובנה."
                     else->"התשובות לא יושמעו. בחירה זו אינה משתיקה את המיקרופון."
                 }
@@ -516,7 +575,16 @@ class MainActivity : ComponentActivity() {
                     note.text=if(ok)"ההשמעה הסתיימה" else "הקול שנבחר אינו זמין. נסו אפשרות אחרת."
                 }
                 try {
-                    if(selection()==0){
+                    if(selection()==4){
+                        val r=region.text.toString().trim().lowercase()
+                        val k=key.text.toString().trim().ifEmpty{vault.speechKey()}
+                        require(r.matches(Regex("[a-z0-9]{3,32}")) && k.matches(Regex("[a-zA-Z0-9_-]{20,256}")))
+                        val preview=inc.`fun`.joyride.skydive.AzureSpeech(r,k){note.text=it}
+                        azurePreview=preview
+                        preview.say("שלום, אני הילה. עכשיו אפשר לשמוע את המשוב הקולי.",
+                            {if(azurePreview===preview)finish(true)},
+                            {if(azurePreview===preview){stopSample();test.isEnabled=true}})
+                    }else if(selection()==0){
                         val player=checkNotNull(android.media.MediaPlayer.create(this,R.raw.joy_preview))
                         clip=player
                         player.setOnCompletionListener{if(clip===it)finish(true)}
@@ -532,7 +600,14 @@ class MainActivity : ComponentActivity() {
             }
             commit={
                 val n=selection()
-                if(sky)save.putInt("voice610",n)
+                if(sky && n==4){
+                    runCatching{
+                        val r=region.text.toString().trim().lowercase()
+                        require(r.matches(Regex("[a-z0-9]{3,32}")))
+                        vault.saveSpeech(key.text.toString().trim())
+                        save.putString("azRegion",r).putInt("voice610",4)
+                    }.onFailure{Toast.makeText(this,"בדקו מפתח ואזור. הבחירה לא נשמרה",Toast.LENGTH_LONG).show()}
+                }else if(sky)save.putInt("voice610",n)
                 else save.putBoolean("spoken66",n!=2).putBoolean("ttsNetwork",n==1)
                 save.apply()
             }
@@ -540,6 +615,7 @@ class MainActivity : ComponentActivity() {
         dialog=AlertDialog.Builder(this).setTitle("משוב קולי").setView(ScrollView(this).apply{addView(pane)})
             .setPositiveButton("שמירה"){_,_->commit()}
             .setNegativeButton("ביטול",null).setOnDismissListener{stopSample()}.show()
+        dialog?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     private var pendingWake=false
@@ -548,7 +624,7 @@ class MainActivity : ComponentActivity() {
         val missing=listOf(Manifest.permission.RECORD_AUDIO,Manifest.permission.POST_NOTIFICATIONS)
             .filter{checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED}
         if(missing.isNotEmpty()){requestPermissions(missing.toTypedArray(),641);return}
-        try{startForegroundService(Intent(this,HeyJoy::class.java))}
+        try{startForegroundService(Intent(this,HeyJoy::class.java).putExtra("armedAt",SystemClock.elapsedRealtime()))}
         catch(_:RuntimeException){HeyJoy.message="לא ניתן להפעיל כעת את המיקרופון"}
     }
     private fun wakeSettings(){
@@ -558,7 +634,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(20),dp(10),dp(20),dp(8))
         }
         val info=TextView(this).apply{
-            text="בחרו שם ואמרו Hey ואחריו השם. ההמתנה מקומית עד שעה, גם במסך כבוי. המיקרופון גלוי בהתראה, ללא שמירת קול. הזיהוי מסיים המתנה ואינו פותח נעילה או מתחיל שיתוף. ייתכן שימוש מוגבר בסוללה."
+            text="בחרו שם ואמרו Hey ואחריו השם. ההמתנה מקומית עד שעה, גם במסך כבוי. המיקרופון גלוי בהתראה, ללא שמירת קול. ההמתנה מתחדשת אחרי שיחה עד תום השעה המקורית. בהפעלה מיידית בטלפון פתוח הוא מתחיל שיתוף ושליטה. ייתכן שימוש מוגבר בסוללה."
             textSize=16f
         }
         pane.addView(info)
@@ -600,7 +676,9 @@ class MainActivity : ComponentActivity() {
                 assistant.text=if(role.isRoleHeld(RoleManager.ROLE_ASSISTANT))"Joy הוא העוזר הנבחר · שינוי" else "הגדרת Joy כעוזר ברירת המחדל"
                 choose.isEnabled=!HeyJoy.running
                 choose.text="בחירת שם · "+HeyJoy.phrase(this@MainActivity)
-                status.text=HeyJoy.message+"\nשניות האזנה: "+HeyJoy.frames/16000+" · במסך כבוי: "+HeyJoy.off/16000
+                status.text=HeyJoy.message+"\nשניות האזנה: "+HeyJoy.frames/16000+" · במסך כבוי: "+HeyJoy.off/16000 +
+                    "\nעוצמה: ${HeyJoy.peak} · ביטויים שנקלטו: ${HeyJoy.attempts}" +
+                    if(HeyJoy.running && HeyJoy.frames>80000 && !HeyJoy.heard)"\nאין אות קולי ברור. בדקו גישה למיקרופון." else ""
                 start.text=if(HeyJoy.running)"עצירת המתנה" else "הפעלת המתנה לשעה"
                 main.postDelayed(this,600)
             }
@@ -611,9 +689,110 @@ class MainActivity : ComponentActivity() {
         tick.run()
     }
 
+    private var returnToSetup=false
+    private fun setupSteps(menu:Menu){
+        val role=getSystemService(RoleManager::class.java)!!
+        val notices=getSystemService(android.app.NotificationManager::class.java)!!
+        val channels=listOf("session","heyjoy","joyhit")
+        val mic=checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED
+        val notified=notices.areNotificationsEnabled() && channels.none{
+            notices.getNotificationChannel(it)?.importance==android.app.NotificationManager.IMPORTANCE_NONE
+        }
+        val assistant=role.isRoleHeld(RoleManager.ROLE_ASSISTANT)
+        val quick=setup.getBoolean("quickSky",false) && engine==Engine.SKY
+        val version=getString(R.string.controls_name)
+        var index=0
+        fun step(name:String,status:String,help:String,action:String,run:()->Unit){
+            index++
+            val number=index
+            val title="$number. $name"
+            menu.add(Menu.NONE,index,index,if(status.isBlank())title else "$title · $status").setOnMenuItemClickListener{
+                if(!live && !pendingStart && !signing){
+                    dialog=AlertDialog.Builder(this).setTitle(title).setMessage(help)
+                        .setNegativeButton("חזרה לשלבים"){_,_->setupList()}
+                        .setPositiveButton(action){_,_->
+                            if(!live && !pendingStart)runCatching{
+                                returnToSetup=number==1 || number==2 || (number==6 && !assistant)
+                                run()
+                            }.onFailure{
+                                returnToSetup=false
+                                Toast.makeText(this,"המסך אינו זמין. פתחו Settings במכשיר וחפשו את שם ההגדרה.",Toast.LENGTH_LONG).show()
+                            }
+                        }.show()
+                }
+                true
+            }
+        }
+        step("שחרור החסימה","שלוש נקודות ⋮",
+            "לחצו למטה על ״פתיחת App info״ וודאו שמופיע השם ${getString(R.string.app_name)}.\n\n" +
+            "1. לחצו על שלוש הנקודות ⋮ בחלק העליון של המסך.\n\n" +
+            "2. בחרו ״Allow restricted settings״ (התרת הגדרות מוגבלות) כדי לשחרר את החסימה. אשרו רק אם אתם סומכים על מקור ההתקנה.\n\n" +
+            "3. חזרו ל־Joy והמשיכו לשלב 2, ״נגישות״.\n\n" +
+            "לא רואים את שלוש הנקודות או את האפשרות? המשיכו לשלב 2. אם Android חוסם את הפעלת הנגישות, חזרו לשלב הזה.",
+            "פתיחת App info"){openAppInfo()}
+        step("נגישות",if(connected)"מחוברת" else if(controlsEnabled)"ממתינה לחיבור" else "כבויה",
+            "ב־Accessibility פתחו Installed apps ובחרו $version. הפעילו את המתג הראשי של השירות ואשרו רק אם אתם מסכימים לצפייה בחלון ולשליטה בו. המתג Shortcut הוא קיצור דרך בלבד. אם השירות כבר פועל, השאירו אותו פעיל.",
+            "פתיחת Accessibility"){
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).putExtra(":settings:fragment_args_key",controls.flattenToString()))
+        }
+        step("מיקרופון והתראות",if(mic && notified)"מאושרים" else "לבדיקה",
+            "ב־Permissions בחרו Microphone ואפשרו בזמן שימוש. ב־Notifications אפשרו התראות לשיחה ולהשכמה. הן מציגות כשהמיקרופון פועל ומאפשרות לעצור אותו. אישור כאן אינו מתחיל האזנה.",
+            if(mic && !notified)"פתיחת התראות" else "בדיקת הרשאות"){
+            val missing=listOf(Manifest.permission.RECORD_AUDIO,Manifest.permission.POST_NOTIFICATIONS)
+                .filter{checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED}
+            if(missing.isNotEmpty())requestPermissions(missing.toTypedArray(),647)
+            else if(!notified)startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName))
+            else openAppInfo()
+        }
+        step("חיבור למנוע",if(engine==Engine.SKY && login.signedIn)"ChatGPT מחובר" else engine.title,
+            "להפעלה מיידית בחרו ChatGPT · Skydive והתחברו לחשבון. אם החשבון כבר מחובר אין צורך להתחבר מחדש.",
+            if(engine==Engine.SKY && login.signedIn)"חזרה לשלבים" else "בחירת חיבור"){
+            if(engine==Engine.SKY && login.signedIn)setupList()
+            else if(page==Page.WELCOME){unwrapped=true;dialog=guide{setup.edit().putBoolean("welcomed",true).apply();show(Page.SIGN_IN)}}
+            else if(page==Page.SIGN_IN)signOrChoose() else chooseEngine()
+        }
+        step("אפליקציות חסומות","${GuardList.blocked(this).size}",
+            "סמנו יישומים שאין לשתף או להפעיל. שאר היישומים הרגילים זמינים לעוזרת, כולל יישומים חדשים. לחצו על שמירה גם אם הרשימה ריקה.",
+            "בחירת יישומים"){editBlocks(false)}
+        step("עוזר ברירת מחדל",if(assistant)"Joy נבחרה" else "לבחירה",
+            "בחרו $version תחת Digital assistant app. בסמסונג בדקו גם ב־Settings › Advanced features › Side button שהלחיצה הארוכה מפעילה את העוזר הדיגיטלי. אם הכפתור כבר עובד, אין צורך לשנותו.",
+            if(assistant)"חזרה לשלבים" else "בחירת עוזר"){
+            if(assistant)setupList()
+            else if(role.isRoleAvailable(RoleManager.ROLE_ASSISTANT))startActivityForResult(role.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT),642)
+            else startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        }
+        step("משוב קולי",if(engine==Engine.SKY && SkyAudio.preference(setup)==4)"Azure נבחר" else "בחירת קול",
+            "אפשר לבחור קול מובנה. לשימוש בהילה בחרו Microsoft Azure, הזינו קוד אזור של משאב הדיבור ומפתח אישי, לחצו על בדיקת קול ושמרו. הבדיקה שולחת משפט לדוגמה בלבד. בזמן שימוש נשלחים לשירות גם דיבור וטקסט להקראה.",
+            "הגדרת קול"){feedbackSettings()}
+        step("הפעלה מיידית",if(quick)"פעילה" else "לבחירה",
+            "אפשרות לבחירתכם. במכשיר פתוח, הפעלת העוזר בכפתור או במילת השכמה תתחיל מיד שיתוף מיקרופון ותמונות חלון עם ChatGPT ושליטה ביישומים מותרים. גם קול של אדם אחר עלול להפעיל את העוזר. אפשר לכבות בתפריט הראשי.",
+            if(quick)"חזרה לשלבים" else "הגדרת הפעלה מיידית"){
+            if(quick)setupList() else if(engine==Engine.SKY && ready)quickSetting()
+            else Toast.makeText(this,"השלימו חיבור ל־ChatGPT בשלב 4",Toast.LENGTH_LONG).show()
+        }
+        step("השכמה קולית",if(HeyJoy.running)"המתנה פעילה" else "לבחירה",
+            "בחרו שם ולחצו על הפעלת המתנה לשעה. חכו לחיווי מוכן, עברו למסך הבית ואמרו Hey Joy אם בחרתם Joy. ההמתנה חוזרת אחרי שיחה עד תום השעה. במקרה של הפסקות ברקע, בדקו ב־App info את Battery. המתנה ממושכת עלולה להגדיל צריכת סוללה.",
+            "הגדרת השכמה"){wakeSettings()}
+    }
+    private fun setupList(){
+        if(live || pendingStart || signing || isFinishing || isDestroyed)return
+        val menu=PopupMenu(this,container).menu
+        setupSteps(menu)
+        dialog=AlertDialog.Builder(this).setTitle("הפעלה ראשונית")
+            .setItems(Array(menu.size()){menu.getItem(it).title}){_,i->menu.performIdentifierAction(i+1,0)}
+            .setNegativeButton("סגירה",null).show()
+    }
+
     private fun options(anchor: View) {
         if (live || pendingStart || signing || popup != null) return
         val options = PopupMenu(this, anchor, Gravity.END, 0, R.style.InstantPopupMenu)
+        setupSteps(options.menu.addSubMenu("הפעלה ראשונית"))
+        options.menu.add("אפליקציות חסומות · ${GuardList.blocked(this).size}").setOnMenuItemClickListener{editBlocks(false);true}
+        if(engine==Engine.SKY)options.menu.add("הפעלה מיידית בכפתור הצד ובקול").apply{
+            isCheckable=true
+            isChecked=setup.getBoolean("quickSky",false)
+            setOnMenuItemClickListener{quickSetting();true}
+        }
         options.menu.add("מדריך התקנה והפעלה").setOnMenuItemClickListener{dialog=guide();true}
         options.menu.add("מנוע AI · ${engine.title}").setOnMenuItemClickListener{chooseEngine();true}
         options.menu.add(serviceStatus()).setOnMenuItemClickListener{serviceInfo();true}
@@ -627,7 +806,7 @@ class MainActivity : ComponentActivity() {
                 val via=if(role.isRoleHeld(RoleManager.ROLE_ASSISTANT))
                     "לאחר זיהוי ייפתח העוזר." else "לאחר זיהוי לחצו על ההתראה. לפתיחה אוטומטית הגדירו את Joy כעוזר ברירת המחדל."
                 dialog=AlertDialog.Builder(this).setTitle("Hey Joy · האזנה ברקע")
-                    .setMessage("המיקרופון יאזין מקומית עד שעה גם מחוץ לאפליקציה. האזנה זו תחליף את שם ההשכמה ל־Joy. לעצירה לחצו על ההתראה. $via פתיחת נעילה ואישור שיתוף עדיין נדרשים.")
+                    .setMessage("המיקרופון יאזין מקומית עד שעה גם מחוץ לאפליקציה. אחרי שיחה ההמתנה תתחדש עד סוף השעה המקורית. האזנה זו תחליף את שם ההשכמה ל־Joy. לעצירה לחצו על ההתראה. $via הפעלה מיידית בטלפון פתוח מתחילה שיתוף ושליטה ללא לחיצה. בטלפון נעול נדרשת פתיחת נעילה.")
                     .setNegativeButton("ביטול",null)
                     .setPositiveButton("הפעלת האזנה"){_,_->
                         if(!HeyJoy.running && !live){
@@ -639,10 +818,6 @@ class MainActivity : ComponentActivity() {
             true
         }
         options.menu.add("השכמה קולית ועוזר").setOnMenuItemClickListener{wakeSettings();true}
-        options.menu.add("אפליקציות חסומות").setOnMenuItemClickListener {
-            editBlocks(false)
-            true
-        }
         options.menu.add(R.string.add_widget).setOnMenuItemClickListener {
             addWidget()
             true
@@ -659,12 +834,14 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (engine==Engine.SKY && !accessDenied) options.menu.add(R.string.switch_account).setOnMenuItemClickListener {
+            setup.edit().remove("quickSky").apply()
             signIn()
             true
         }
         if(engine==Engine.SKY) options.menu.add(R.string.sign_out).setOnMenuItemClickListener {
             accessDenied = false
             awaitingLogin = false
+            setup.edit().remove("quickSky").apply()
             login.signOut()
             setup.edit().remove("finished").apply()
             message = ""
@@ -682,7 +859,6 @@ class MainActivity : ComponentActivity() {
         message = ""
         if (!ready) return show(Page.SIGN_IN)
         if(engine.cloud && !vault.has(engine)){chooseEngine();return}
-        if(HeyJoy.running){HeyJoy.message="ההמתנה נעצרה לשיחה";stopService(Intent(this,HeyJoy::class.java))}
         pendingStart = true
         controlsWait.begin(SystemClock.uptimeMillis())
         refresh()
@@ -699,6 +875,16 @@ class MainActivity : ComponentActivity() {
         pendingStart=false
         if(visible.value!==this || live || !ready || !connected)return
 
+        val issued=quickAt
+        quickAt=-1L
+        if(issued>=0 && SystemClock.elapsedRealtime()-issued in 0L..3000L &&
+            engine==Engine.SKY && setup.getBoolean("quickSky",false) && GuardList.reviewed(this) &&
+            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked==false &&
+            getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled()==true &&
+            getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT)==true){
+            if(runCatching{startForegroundService(Intent(this,SkydiveForeground::class.java)
+                .putExtra("task","").putExtra("engine",engine.name))}.isSuccess)return
+        }
         val n=GuardList.blocked(this).size
         val chosen=engine
         val disclosure=when(chosen){
@@ -737,6 +923,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, names, grants)
+        if(code==647){
+            if(grants.isEmpty() || grants.any{it!=PackageManager.PERMISSION_GRANTED})
+                Toast.makeText(this,"להשלמת ההרשאות פתחו App info ואז Permissions או Notifications",Toast.LENGTH_LONG).show()
+            setupList()
+            return
+        }
         if(code==641){
             if(grants.isNotEmpty()&&grants.all{it==PackageManager.PERMISSION_GRANTED}){
                 if(visible.value===this)armWake() else pendingWake=true
@@ -760,12 +952,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        widgetStart = isWidgetStart(intent)
+        widgetStart = readLaunch(intent)
     }
 
     override fun onResume() {
         super.onResume()
         visible.value = this
+        if(returnToSetup){
+            returnToSetup=false
+            main.post{if(visible.value===this && !widgetStart)setupList()}
+        }
         if(pendingWake){pendingWake=false;armWake()}
         if(authorizedPending){authorizedPending=false;share()}
         refresh()
@@ -779,6 +975,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        quickAt=-1L
         if(sample!=null || clip!=null)dialog?.dismiss()
         main.removeCallbacks(reconnectTimeout)
         popup?.dismiss()
@@ -824,3 +1021,4 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+

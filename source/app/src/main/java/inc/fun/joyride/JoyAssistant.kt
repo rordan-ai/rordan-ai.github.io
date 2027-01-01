@@ -11,14 +11,24 @@ import android.widget.*
 import android.view.*
 import inc.`fun`.joyride.skydive.SkydiveForeground
 
+import inc.`fun`.joyride.skydive.WakeTicket
+
 class JoyAssistant:VoiceInteractionService(){
     companion object {
         private var current:JoyAssistant?=null
-        fun show():Boolean{
+        private val wakeTicket=WakeTicket()
+        fun consume(token:String?)=wakeTicket.consume(token,SystemClock.elapsedRealtime())
+        fun show(fromDetector:Boolean=false):Boolean{
             val a=current?:return false
             return runCatching{
                 if(!a.getSystemService(RoleManager::class.java)!!.isRoleHeld(RoleManager.ROLE_ASSISTANT))return false
-                a.showSession(Bundle(),0);true
+                val args=Bundle().apply{putBoolean("localWake",true)}
+                if(fromDetector && a.getSharedPreferences("setup",0).getBoolean("quickSky",false) &&
+                    a.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==false &&
+                    a.getSystemService(PowerManager::class.java)?.isInteractive==true){
+                    args.putString("wakeTicket",wakeTicket.issue(SystemClock.elapsedRealtime()))
+                }
+                a.showSession(args,0);true
             }.getOrDefault(false)
         }
     }
@@ -43,8 +53,32 @@ class JoySessionService:VoiceInteractionSessionService(){
         }
         override fun onShow(args:Bundle?,flags:Int){
             super.onShow(args,flags)
+            val manual=args?.getBoolean("localWake")!=true &&
+                flags and (VoiceInteractionSession.SHOW_SOURCE_APPLICATION or VoiceInteractionSession.SHOW_SOURCE_ACTIVITY or VoiceInteractionSession.SHOW_SOURCE_NOTIFICATION)==0
+            val detected=args?.getBoolean("localWake")==true && JoyAssistant.consume(args?.getString("wakeTicket"))
+            if((manual || detected) && quick()){
+                context.getSystemService(NotificationManager::class.java)?.cancel(642)
+                hide()
+                return
+            }
             openPrompt()
         }
+        private fun quick():Boolean=runCatching{
+            val c=context
+            val notices=c.getSystemService(NotificationManager::class.java)?:return false
+            if(!notices.areNotificationsEnabled() || notices.getNotificationChannel("session")?.importance==NotificationManager.IMPORTANCE_NONE)return false
+            if(!c.getSharedPreferences("setup",0).getBoolean("quickSky",false) ||
+               c.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked!=false ||
+               c.getSystemService(PowerManager::class.java)?.isInteractive!=true ||
+               c.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT)!=true ||
+               c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=0 ||
+               !GuardList.reviewed(c) || !ChatLogin(c.applicationContext).signedIn ||
+               inc.`fun`.joyride.skydive.KeyStoreConfig(c).selected!=inc.`fun`.joyride.skydive.Engine.SKY ||
+               SkydiveForeground.active!=null)return false
+            if(inc.`fun`.joyride.skydive.SkydiveWindows.instance==null)return false
+            c.startForegroundService(Intent(c,SkydiveForeground::class.java).putExtra("task","").putExtra("engine","SKY").putExtra("quick",true))
+            true
+        }.getOrDefault(false)
         private fun openPrompt(){
             if(SkydiveForeground.active!=null){hide();return}
             runCatching{
@@ -88,7 +122,6 @@ class WakePrompt:Activity(){
     private val handler=Handler(Looper.getMainLooper())
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
-        stopService(Intent(this,HeyJoy::class.java))
         getSystemService(NotificationManager::class.java)?.cancel(642)
         setContentView(LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(48,64,48,64)

@@ -65,7 +65,10 @@ internal class SkydiveGesture(private val ax: SkydiveWindows, private val screen
         val sy = screen.height().toFloat() / height
         val x = p.optInt("x", p.optInt("from_x", -1)) * sx
         val y = p.optInt("y", p.optInt("from_y", -1)) * sy
-        if (!screen.contains(x.toInt(), y.toInt())) return done(false)
+        if (!screen.contains(x.toInt(), y.toInt())) {
+            if(method=="drag" && p.optString("phase")=="up" && held?.id==p.optLong("gesture_id",-1))cancel()
+            return done(false)
+        }
         if (SkydiveForeground.active?.onMicControl(x.toInt(),y.toInt()) == true && held == null)
             return done(false)
         val phase = p.optString("phase")
@@ -97,7 +100,7 @@ internal class SkydiveGesture(private val ax: SkydiveWindows, private val screen
                     touch.y = y
                     touch.send(done)
                 }
-                "up" -> if (touch != null && touch.x == x && touch.y == y) touch.release(done) else done(false)
+                "up" -> if (touch != null && touch.x == x && touch.y == y) touch.release(done) else {if(touch!=null)cancel(id);done(false)}
                 "" -> {
                     val endX = p.getInt("to_x") * sx
                     val endY = p.getInt("to_y") * sy
@@ -123,16 +126,20 @@ internal class SkydiveGesture(private val ax: SkydiveWindows, private val screen
         val outside=android.graphics.Region(rect)
         if(outside.op(region,android.graphics.Region.Op.DIFFERENCE) || !active.stillFocused())return done(false)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        val once=Once(done)
+        val timeout=Runnable{once.finish(false)}
+        fun finish(ok:Boolean){main.removeCallbacks(timeout);once.finish(ok)}
         val callback = object : AccessibilityService.GestureResultCallback() {
-            override fun onCompleted(description: GestureDescription) = done(true)
-            override fun onCancelled(description: GestureDescription) = done(false)
+            override fun onCompleted(description: GestureDescription) = finish(true)
+            override fun onCancelled(description: GestureDescription) = finish(false)
         }
+        main.postDelayed(timeout,2500L)
         val accepted = try { ax.dispatchGesture(gesture, callback, main) }
         catch (e: RuntimeException) {
             Log.w("Joyride", "Touch dispatch failed", e)
             false
         }
-        if (!accepted) done(false)
+        if (!accepted) finish(false)
         else if (bounds.top < screen.height() * 0.15f && bounds.height() > 0f) active.topSwipe()
     }
 }

@@ -42,7 +42,7 @@ class SkydiveWindows : AccessibilityService() {
                 return
             }
         }
-        if (event.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START) active.interruptInput()
+        if (event.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START) active.touchStarted()
         active.observe()
     }
 
@@ -89,7 +89,7 @@ class SkydiveWindows : AccessibilityService() {
     }
 
     data class Target(val id: Int, val app: String, val keyboard: Int?, val editor: AccessibilityNodeInfo?,
-                      val input: Binding? = null)
+                      val input: Binding? = null, val bounds:android.graphics.Rect?=null)
     // Check only window metadata and panel IDs. Do not inspect notification text.
     internal fun shadeVisible(): Boolean {
         if (instance !== this || getSystemService(KeyguardManager::class.java)!!.isKeyguardLocked ||
@@ -126,9 +126,9 @@ class SkydiveWindows : AccessibilityService() {
             root.windowId!=focused.id || pkg==packageName || !navigationAllowed(focused.type,pkg,root) ||
             SkydiveForeground.active?.acceptWindow(pkg)!=true)return null
         val field = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-        if (field != null && (field.isPassword || SkydiveEditor.sensitive(field.inputType))) return null
+        if (field != null && (field.isPassword || field.isAccessibilityDataSensitive || SkydiveEditor.sensitive(field.inputType))) return null
         return Target(focused.id, pkg, all.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }?.id,
-            field?.takeIf { it.isEditable }, input)
+            field?.takeIf { it.isEditable }, input, android.graphics.Rect().also{focused.getBoundsInScreen(it)})
     }
 }
 
@@ -171,3 +171,4 @@ internal fun navigationAllowed(type: Int, pkg: String, root: AccessibilityNodeIn
 
 private val shadeIds = listOf("notification_stack_scroller", "qs_panel", "quick_settings_panel",
     "notification_panel", "notification_shade", "notification_panel_view", "qs_frame", "quick_qs_panel")
+

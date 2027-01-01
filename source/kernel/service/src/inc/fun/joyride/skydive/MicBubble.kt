@@ -94,6 +94,7 @@ internal class MicBubble(private val service: SkydiveWindows, val toggle: (Boole
         wm.addView(button,params)
     }
     fun covers(x:Int,y:Int):Boolean {
+
         if(!button.isAttachedToWindow) return true
         val loc=IntArray(2)
         button.getLocationOnScreen(loc)
