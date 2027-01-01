@@ -152,11 +152,11 @@ class SkydiveForeground : android.app.Service() {
     internal fun handleRead(text:String,expected:Long?):Boolean{
         val req=VoiceIntent.read(text)?:return false
         if(active!==this || direct() || reading)return true
+        protectUntil=SystemClock.elapsedRealtime()+1800L
         if(!voiced()){
             controls?.announce("הקול מושתק. להקראה בחרו קול בתפריט משוב קולי")
             return true
         }
-        protectUntil=SystemClock.elapsedRealtime()+1800L
         if(req.isBlank()){
             speak("מה להקריא? אפשר לומר, ההודעה שלפני האחרונה")
             return true
