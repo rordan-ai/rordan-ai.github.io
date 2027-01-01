@@ -27,10 +27,13 @@ class HeyJoy:Service(){
     private var worker:Thread?=null
     @Volatile private var active=false
     override fun onBind(i:Intent?)=null
+    private var deadline=0L
     private fun note(line:String):Notification{
         val stop=PendingIntent.getService(this,641,Intent(this,HeyJoy::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this,"heyjoy").setSmallIcon(R.drawable.notification_cursor)
             .setContentTitle("${phrase(this)} · מיקרופון מקומי")
+            .setWhen(System.currentTimeMillis()+(deadline-SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+            .setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true)
             .setContentText(line).setContentIntent(stop).setOngoing(true)
             .addAction(Notification.Action.Builder(null,"עצירה",stop).build()).build()
     }
@@ -43,6 +46,7 @@ class HeyJoy:Service(){
             check(nm.areNotificationsEnabled() && nm.getNotificationChannel("heyjoy").importance>0 && nm.getNotificationChannel("joyhit").importance>0)
             check(SkydiveForeground.active==null && power.isInteractive && !getSystemService(KeyguardManager::class.java)!!.isKeyguardLocked)
             nm.cancel(642)
+            deadline=SystemClock.elapsedRealtime()+WakePolicy.MAX_LISTEN_MS
             startForeground(641,note("מתכונן · לחיצה לעצירה"),ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             val duration=WakePolicy.MAX_LISTEN_MS
             lock=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Joy:HeyJoy").apply{acquire(duration)}
@@ -66,7 +70,7 @@ class HeyJoy:Service(){
                 stage="פתיחת המיקרופון"
                 val minimum=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
                 require(minimum>0)
-                val mic=AudioRecord(MediaRecorder.AudioSource.MIC,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,maxOf(minimum*2,12800))
+                val mic=AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,maxOf(minimum*2,12800))
                 record=mic
                 check(usable() && mic.state==AudioRecord.STATE_INITIALIZED)
                 mic.startRecording()
@@ -87,6 +91,9 @@ class HeyJoy:Service(){
                     if(!power.isInteractive)off+=n
                     stage="זיהוי הביטוי"
                     val matched=e.accept(buf,n)
+                    if(attempts!=e.finalized && !matched){
+                        message="נקלט דיבור ללא התאמה · אמרו "+phrase(this)
+                    }
                     attempts=e.finalized
                     stage="קריאת המיקרופון"
                     if(matched&&usable()){hit=true;break}

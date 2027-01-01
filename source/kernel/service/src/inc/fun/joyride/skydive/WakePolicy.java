@@ -9,6 +9,9 @@ public final class WakePolicy {
     public static final long MAX_LISTEN_MS = 60L * 60 * 1000;
     private static final double MIN_CONF = 0.85;
     private WakePolicy() {}
+    public static String candidate(String partial) {
+        return partial.trim().replaceAll("^(?:\\[unk\\] +)+|(?: +\\[unk\\])+$","").trim();
+    }
     public static boolean matches(String name,String text, String[] words, double[] conf) {
         if (!NAMES.contains(name) || (!("hey "+name).equals(text) && !("hi "+name).equals(text)) || words == null || conf == null ||
                 words.length != 2 || conf.length != 2 ||

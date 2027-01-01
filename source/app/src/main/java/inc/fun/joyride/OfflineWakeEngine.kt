@@ -91,7 +91,7 @@ internal class OfflineWakeEngine private constructor(
         private set
     fun accept(samples: ShortArray, length: Int): Boolean {
         if (!recognizer.acceptWaveForm(samples, length)) {
-            val partial=JSONObject(recognizer.partialResult).optString("partial").trim()
+            val partial=WakePolicy.candidate(JSONObject(recognizer.partialResult).optString("partial"))
             repeats=if(partial==last && (partial=="hey $name" || partial=="hi $name"))repeats+1 else 0
             last=partial
             return repeats>=2
@@ -100,10 +100,14 @@ internal class OfflineWakeEngine private constructor(
         val result = JSONObject(recognizer.result)
         if(result.optString("text").isNotBlank())finalized++
         val list = result.optJSONArray("result") ?: return false
-        if (list.length() != 2) return false
-        val words = Array(2) { list.getJSONObject(it).optString("word", "") }
-        val conf = DoubleArray(2) { list.getJSONObject(it).optDouble("conf", Double.NaN) }
-        return WakePolicy.matches(name,result.optString("text", ""), words, conf)
+        var offset=0
+        var end=list.length()
+        while(offset<end && list.getJSONObject(offset).optString("word")=="[unk]")offset++
+        while(end>offset && list.getJSONObject(end-1).optString("word")=="[unk]")end--
+        if (end-offset != 2) return false
+        val words = Array(2) { list.getJSONObject(offset+it).optString("word", "") }
+        val conf = DoubleArray(2) { list.getJSONObject(offset+it).optDouble("conf", Double.NaN) }
+        return WakePolicy.matches(name,WakePolicy.candidate(result.optString("text", "")), words, conf)
     }
     override fun close() { try { recognizer.close() } finally { model.close() } }
 }
