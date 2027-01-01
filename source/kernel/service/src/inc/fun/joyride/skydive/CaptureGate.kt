@@ -54,3 +54,5 @@ internal class WakeTicket{
         return now-issued in 0L..5000L
     }
 }
+
+internal fun sameReadWindow(before:Long,after:Long)=before==after

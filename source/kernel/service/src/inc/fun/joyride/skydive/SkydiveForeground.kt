@@ -151,7 +151,12 @@ class SkydiveForeground : android.app.Service() {
     @Volatile private var readId=0L
     private fun readScreen(request:String){
         if(active!==this || reading)return
+        val requestedEpoch=windowEpoch
         observe()
+        if(!sameReadWindow(requestedEpoch,windowEpoch)){
+            speak("המסך השתנה. בקשו שוב כשהתוכן מוצג")
+            return
+        }
         val t=target
         if(t==null || !stillFocused() || isBlocked(t.app) || t.app=="com.android.systemui"){
             speak("אין כרגע חלון זמין להקראה. פתחו את התוכן ובקשו שוב")
@@ -451,6 +456,7 @@ class SkydiveForeground : android.app.Service() {
 
     fun end(reason: String? = null, timedOut: Boolean = false, accessDenied: Boolean = false) {
         if (active !== this) return
+        runCatching { gesture?.cancel() }
         current.value = null
         readId++
         reader.shutdownNow()
@@ -459,7 +465,6 @@ class SkydiveForeground : android.app.Service() {
         ax.clearBinding()
         generation = -1
         main.removeCallbacksAndMessages(null)
-        gesture?.cancel()
         unregisterReceiver(locked)
         azure?.close();azure=null
         speaker?.close();speaker=null

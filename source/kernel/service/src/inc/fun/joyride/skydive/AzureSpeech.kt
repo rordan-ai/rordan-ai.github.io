@@ -65,6 +65,7 @@ internal class AzureSpeech(private val region:String,private val key:String,priv
                     t.play()
                     val end=SystemClock.elapsedRealtime()+pcm.size/32+3000
                     while(!closed&&id==serial&&t.playbackHeadPosition<pcm.size/2&&SystemClock.elapsedRealtime()<end)Thread.sleep(40)
+                    if(!closed && id==serial)check(t.playbackHeadPosition>0)
                 }finally{playing=null;t.release()}
             }
             main.post{if(!closed&&serial==id){
@@ -112,5 +113,5 @@ internal class AzureSpeech(private val region:String,private val key:String,priv
         }
     }
     fun cancel(){serial++;busy=false;runCatching{playing?.pause()}}
-    @Synchronized fun close(){closed=true;cancel();pcm.array().fill(0);io.shutdownNow();recognition.shutdownNow();connections.clear()}
+    @Synchronized fun close(){closed=true;cancel();pcm.array().fill(0);io.shutdownNow();recognition.shutdownNow();val open=connections.toList();if(open.isNotEmpty())Thread({open.forEach{runCatching{it.disconnect()}}},"Joy-speech-stop").start()}
 }

@@ -100,4 +100,9 @@ class VoiceIntentTest {
         assertNull(VoiceIntent.actionLabel("תוכן הודעה פרטית"))
         assertNull(VoiceIntent.feedback("תקריאי לי את ההודעה האחרונה"))
     }
+
+    @Test fun changedWindowDiscoveredWhenRefreshingTarget(){
+        assertFalse(sameReadWindow(13L,14L))
+        assertTrue(sameReadWindow(15L,15L))
+    }
 }
