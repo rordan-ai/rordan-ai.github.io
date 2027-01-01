@@ -179,6 +179,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun show(next: Page, rebuild: Boolean = false) {
+        if(next==Page.ACCESS && ready && controlsEnabled){
+            setup.edit().putBoolean("finished",true).apply()
+            val resume=pendingStart
+            pendingStart=false
+            accessStep=AccessStep.INTRO
+            show(Page.HOME,true)
+            if(resume)startVoice()
+            return
+        }
         if (::page.isInitialized && page == next && !rebuild) return
         offerWidget = false
         page = next
@@ -254,7 +263,7 @@ class MainActivity : ComponentActivity() {
             controlsWait.deadline = 0L
             return show(Page.SIGN_IN)
         }
-        if (page == Page.ACCESS && (accessStep != AccessStep.INTRO || pendingStart) && controlsEnabled) return finishSetup()
+        if (page == Page.ACCESS && ready && controlsEnabled) return finishSetup()
         when (val view = current) {
             is SetupView -> if (page == Page.SIGN_IN) {
                 val title = "חיבור למנוע AI"
@@ -265,7 +274,7 @@ class MainActivity : ComponentActivity() {
                     signInError ?: "בחרו ChatGPT, Gemini Live, Gemini, Claude, OpenRouter או Ollama",
                     "בחירת חיבור")
             } else {
-                val title = "I can use any app you ask me to"
+                val title = "יש להפעיל נגישות עבור Joy 0.6.12"
                 val controls = getString(R.string.controls_name)
                 if (controlsEnabled) view.show(title, "You can turn off $controls in Accessibility at any time.", "Continue")
                 else if (accessStep != AccessStep.INTRO)
@@ -508,10 +517,17 @@ class MainActivity : ComponentActivity() {
         }else{
             val sky=engine==Engine.SKY
             label(if(sky)"ChatGPT · בחירת הקול לשיחה הבאה" else "הקראת תשובות בעברית")
-            val titles=mutableListOf("קול עברי מובנה · מומלץ","קול Android · ייתכן עיבוד ברשת","ללא משוב קולי")
-            if(sky)titles.add("שמע ישיר מ־Skydive")
+            val titles=mutableListOf("קול עברי מובנה","קול Android · ייתכן עיבוד ברשת","ללא משוב קולי")
+            if(sky)titles.addAll(listOf("שמע ישיר מ־Skydive","Microsoft Azure · הילה בעברית"))
             val old=if(sky)SkyAudio.preference(setup) else if(!setup.getBoolean("spoken66",false))2 else if(setup.getBoolean("ttsNetwork",false))1 else 0
             val group=choice(titles,old)
+            val region=EditText(this).apply{hint="Azure Region";setText(setup.getString("azRegion",""));isSaveEnabled=false}
+            val key=EditText(this).apply{hint=if(vault.hasSpeech())"מפתח שמור" else "Azure Speech Key";inputType=129;isSaveEnabled=false;importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO}
+            val forget=Button(this).apply{text="מחיקת מפתח Azure";setOnClickListener{
+                vault.removeSpeech();key.setText("");key.hint="Azure Speech Key"
+                if(SkyAudio.preference(setup)==4)setup.edit().putInt("voice610",2).apply()
+            }}
+            listOf(region,key,forget).forEach{pane.addView(it)}
             fun selection()=group.indexOfChild(group.findViewById<View>(group.checkedRadioButtonId))
             val note=label("")
             val test=Button(this)
@@ -519,12 +535,14 @@ class MainActivity : ComponentActivity() {
             fun update(){
                 stopSample()
                 val n=selection()
+                listOf(region,key,forget).forEach{it.visibility=if(n==4)View.VISIBLE else View.GONE}
                 test.visibility=if(n in 0..1)View.VISIBLE else View.GONE
                 test.isEnabled=true
                 test.text=if(n==1)"בדיקת קול Android" else "השמעת דוגמה של הקול המובנה"
                 note.text=when(n){
                     0->"הקראה של טקסט שמתקבל מהשירות. קול עברי של Meta לשימוש לא מסחרי."
                     1->"הדוגמה תשתמש במנוע הדיבור של הטלפון. אם אינו זמין בשיחה יופעל הקול המובנה."
+                    4->"קול AI. שמירה מאשרת שליחת קטעי דיבור בשיחה לתמלול Microsoft ואת המשוב והטקסט המבוקש להקראה. ייתכן חיוב. השתמשו במפתח אישי. בדיקה תתבצע בשיחה הבאה."
                     3->"השמע מגיע רק בשיחה חיה, אם השירות מחזיר קול. אין כאן דוגמה או בחירת דובר. למשוב בעברית בחרו בקול המובנה."
                     else->"התשובות לא יושמעו. בחירה זו אינה משתיקה את המיקרופון."
                 }
@@ -557,7 +575,14 @@ class MainActivity : ComponentActivity() {
             }
             commit={
                 val n=selection()
-                if(sky)save.putInt("voice610",n)
+                if(sky && n==4){
+                    runCatching{
+                        val r=region.text.toString().trim().lowercase()
+                        require(r.matches(Regex("[a-z0-9]{3,32}")))
+                        vault.saveSpeech(key.text.toString().trim())
+                        save.putString("azRegion",r).putInt("voice610",4)
+                    }.onFailure{Toast.makeText(this,"בדקו מפתח ואזור. הבחירה לא נשמרה",Toast.LENGTH_LONG).show()}
+                }else if(sky)save.putInt("voice610",n)
                 else save.putBoolean("spoken66",n!=2).putBoolean("ttsNetwork",n==1)
                 save.apply()
             }
@@ -565,6 +590,7 @@ class MainActivity : ComponentActivity() {
         dialog=AlertDialog.Builder(this).setTitle("משוב קולי").setView(ScrollView(this).apply{addView(pane)})
             .setPositiveButton("שמירה"){_,_->commit()}
             .setNegativeButton("ביטול",null).setOnDismissListener{stopSample()}.show()
+        dialog?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     private var pendingWake=false
@@ -650,12 +676,6 @@ class MainActivity : ComponentActivity() {
         options.menu.add("מדריך התקנה והפעלה").setOnMenuItemClickListener{dialog=guide();true}
         options.menu.add("מנוע AI · ${engine.title}").setOnMenuItemClickListener{chooseEngine();true}
         options.menu.add(serviceStatus()).setOnMenuItemClickListener{serviceInfo();true}
-        if(engine==Engine.SKY)options.menu.add("הקראת הטקסט הנגיש").setOnMenuItemClickListener{
-            dialog=AlertDialog.Builder(this).setTitle("הקראת הטקסט הנגיש")
-                .setMessage("במהלך שיחת Skydive, פתחו את האפליקציה הרצויה ולחצו על ☰ בפינה העליונה. בחרו בהקראה או בעצירה. ההקראה מוגבלת לטקסט נגיש בחלון מותר. במצב שקט ההקראה כבויה.")
-                .setPositiveButton("הגדרות קול"){_,_->feedbackSettings()}.setNegativeButton("סגירה",null).show()
-            true
-        }
         options.menu.add("משוב קולי").setOnMenuItemClickListener{feedbackSettings();true}
         options.menu.add(if(HeyJoy.running) "עצירת האזנה ברקע" else "הפעלת Hey Joy ברקע לשעה").setOnMenuItemClickListener {
             if(HeyJoy.running) {

@@ -66,7 +66,7 @@ class HeyJoy:Service(){
                 stage="פתיחת המיקרופון"
                 val minimum=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
                 require(minimum>0)
-                val mic=AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,maxOf(minimum*2,12800))
+                val mic=AudioRecord(MediaRecorder.AudioSource.MIC,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,maxOf(minimum*2,12800))
                 record=mic
                 check(usable() && mic.state==AudioRecord.STATE_INITIALIZED)
                 mic.startRecording()
@@ -108,6 +108,7 @@ class HeyJoy:Service(){
         }
     }
     private fun wake(){
+        android.widget.Toast.makeText(this,"זוהה "+phrase(this),android.widget.Toast.LENGTH_SHORT).show()
         JoyPhraseService.complete(true,name(this))
         val pending=PendingIntent.getActivity(this,642,Intent(this,WakePrompt::class.java),PendingIntent.FLAG_IMMUTABLE)
         val n=Notification.Builder(this,"joyhit").setSmallIcon(R.drawable.notification_cursor)

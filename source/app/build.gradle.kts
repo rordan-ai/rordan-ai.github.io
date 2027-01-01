@@ -13,8 +13,8 @@ android {
         applicationId = "inc.fun.joyride.guarded.orange"
         minSdk = 34
         targetSdk = 37
-        versionCode = 47
-        versionName = "0.6.11"
+        versionCode = 48
+        versionName = "0.6.12"
         resValue("string","joy_build",versionName!!)
         ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -44,7 +44,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (releaseStore != null) signingConfig = signingConfigs.getByName("prototype")
         }
-        debug { applicationIdSuffix = ".debug" }
+        debug { applicationIdSuffix = ".test612" }
     }
 }
 

@@ -13,8 +13,9 @@ internal class KeyStoreConfig(context:Context) {
     private fun slot(e:Engine)="key."+e.name
     fun has(e:Engine)=p.contains(slot(e))
     fun model(e:Engine)=p.getString("model."+e.name,e.defaultModel)!!
-    private fun cipher(e:Engine,iv:ByteArray?):Cipher {
-        val alias="joy.secret."+e.name
+    private fun cipher(e:Engine,iv:ByteArray?)=createCipher(e.name,iv)
+    private fun createCipher(id:String,iv:ByteArray?):Cipher {
+        val alias="joy.secret."+id
         val store=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
         val key=store.getKey(alias,null) as? SecretKey ?: run {
             require(iv==null)
@@ -35,6 +36,18 @@ internal class KeyStoreConfig(context:Context) {
             cipher(e,b.copyOfRange(0,12)).doFinal(b,12,b.size-12).decodeToString()
         }
         return Access(e,model(e),token)
+    }
+    fun speechKey():String{
+        val bytes=Base64.decode(p.getString("speech612",""),Base64.NO_WRAP)
+        return createCipher("speech612",bytes.copyOfRange(0,12)).doFinal(bytes,12,bytes.size-12).decodeToString()
+    }
+    fun hasSpeech()=p.contains("speech612")
+    fun removeSpeech(){p.edit().remove("speech612").apply()}
+    fun saveSpeech(key:String){
+        if(key.isEmpty()){speechKey();return}
+        require(key.matches(Regex("[a-zA-Z0-9_-]{20,256}")))
+        val c=createCipher("speech612",null)
+        check(p.edit().putString("speech612",Base64.encodeToString(c.iv+c.doFinal(key.toByteArray()),Base64.NO_WRAP)).commit())
     }
     fun forget(e:Engine)=p.edit().remove(slot(e)).commit()
     fun save(e:Engine,m:String,k:String) {

@@ -80,6 +80,8 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
 
     // Serialize capture changes with activation and teardown on the peer worker.
     fun muteInput(off: Boolean, applied: () -> Unit) {
+        pausedInput=off
+        owner.azure?.reset()
         scope.launch {
             if (closed || !live) return@launch
             try {
@@ -98,6 +100,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
             }
         }
     }
+    @Volatile private var pausedInput=false
     private val pulse = MicPulse()
     private fun monitorMic() {
         scope.launch {
@@ -127,6 +130,11 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
         override fun onMessage(buffer: DataChannel.Buffer) {
             if (buffer.binary || buffer.data.remaining() > 65536) return finish("Invalid message")
             val data = Charsets.UTF_8.decode(buffer.data).toString()
+            val event=runCatching{JSONObject(data)}.getOrNull()
+            if(event?.optString("type")=="conversation.item.input_audio_transcription.completed"){
+                val t=event.optString("transcript","")
+                main.post{if(!closed && live && owner.azure==null)owner.command(t)}
+            }
             calls.post("event", data)
         }
     }
@@ -149,7 +157,9 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                 val builder = PeerConnectionFactory.builder().setVideoEncoderFactory(encoder)
                     .setVideoDecoderFactory(HardwareVideoDecoderFactory(context))
                 val device = if (voice) JavaAudioDeviceModule.builder(owner.applicationContext)
-                    .setSamplesReadyCallback { pulse.tick(SystemClock.elapsedRealtime()) }
+                    .setSamplesReadyCallback { pulse.tick(SystemClock.elapsedRealtime())
+                        if(live&&!closed&&!pausedInput)owner.speechSamples(it.data,it.sampleRate,it.channelCount)
+                    }
                     .createAudioDeviceModule() else null
                 val f = try {
                     if (device != null) builder.setAudioDeviceModule(device)

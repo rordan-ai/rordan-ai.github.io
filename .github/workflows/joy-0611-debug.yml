@@ -1,7 +1,7 @@
-name: Joy 0.6.11 debug
+name: Joy 0.6.12 debug
 on:
   push:
-    branches: [joyride-0.6.11]
+    branches: [joyride-0.6.12]
 permissions:
   contents: read
 jobs:
@@ -24,6 +24,6 @@ jobs:
       - run: bash source/BUILD.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Joy-0.6.11-debug
-          path: source/Joyride-Orange-0.6.11.apk
+          name: Joy-0.6.12-debug
+          path: source/Joyride-Orange-0.6.12.apk
           if-no-files-found: error

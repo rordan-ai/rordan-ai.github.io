@@ -84,11 +84,19 @@ internal class OfflineWakeEngine private constructor(
         }
     }
 
-    /** Only finalized exact phrases are considered; neither transcript nor scores are returned or stored. */
+    /** Stable partial matches may open the confirmation UI, never a sharing session. */
+    private var repeats=0
+    private var last=""
     var finalized=0
         private set
     fun accept(samples: ShortArray, length: Int): Boolean {
-        if (!recognizer.acceptWaveForm(samples, length)) return false
+        if (!recognizer.acceptWaveForm(samples, length)) {
+            val partial=JSONObject(recognizer.partialResult).optString("partial").trim()
+            repeats=if(partial==last && (partial=="hey $name" || partial=="hi $name"))repeats+1 else 0
+            last=partial
+            return repeats>=2
+        }
+        last="";repeats=0
         val result = JSONObject(recognizer.result)
         if(result.optString("text").isNotBlank())finalized++
         val list = result.optJSONArray("result") ?: return false

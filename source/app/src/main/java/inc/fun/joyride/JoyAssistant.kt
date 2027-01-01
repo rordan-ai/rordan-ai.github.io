@@ -18,7 +18,7 @@ class JoyAssistant:VoiceInteractionService(){
             val a=current?:return false
             return runCatching{
                 if(!a.getSystemService(RoleManager::class.java)!!.isRoleHeld(RoleManager.ROLE_ASSISTANT))return false
-                a.showSession(Bundle(),0);true
+                a.showSession(Bundle().apply{putBoolean("localWake",true)},0);true
             }.getOrDefault(false)
         }
     }
@@ -43,15 +43,26 @@ class JoySessionService:VoiceInteractionSessionService(){
         }
         override fun onShow(args:Bundle?,flags:Int){
             super.onShow(args,flags)
-            val gesture=flags and (VoiceInteractionSession.SHOW_SOURCE_ASSIST_GESTURE or VoiceInteractionSession.SHOW_SOURCE_PUSH_TO_TALK)!=0
-            if(gesture && context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==false &&
-                SkydiveForeground.active==null && context.getSharedPreferences("setup",Context.MODE_PRIVATE).getBoolean("quickSky",false)){
-                val direct=Intent().setClassName(context,"${context.packageName}.AssistantStart")
-                    .putExtra("issued",SystemClock.elapsedRealtime())
-                if(runCatching{startAssistantActivity(direct)}.isSuccess){hide();return}
-            }
+            val manual=args?.getBoolean("localWake")!=true &&
+                flags and (VoiceInteractionSession.SHOW_SOURCE_APPLICATION or VoiceInteractionSession.SHOW_SOURCE_ACTIVITY or VoiceInteractionSession.SHOW_SOURCE_NOTIFICATION)==0
+            if(manual && quick()){hide();return}
             openPrompt()
         }
+        private fun quick():Boolean=runCatching{
+            val c=context
+            if(!c.getSharedPreferences("setup",0).getBoolean("quickSky",false) ||
+               c.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked!=false ||
+               c.getSystemService(PowerManager::class.java)?.isInteractive!=true ||
+               c.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT)!=true ||
+               c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=0 ||
+               !GuardList.reviewed(c) || !ChatLogin(c.applicationContext).signedIn ||
+               inc.`fun`.joyride.skydive.KeyStoreConfig(c).selected!=inc.`fun`.joyride.skydive.Engine.SKY ||
+               SkydiveForeground.active!=null)return false
+            c.stopService(Intent(c,HeyJoy::class.java))
+            if(inc.`fun`.joyride.skydive.SkydiveWindows.instance==null)return false
+            c.startForegroundService(Intent(c,SkydiveForeground::class.java).putExtra("task","").putExtra("engine","SKY").putExtra("quick",true))
+            true
+        }.getOrDefault(false)
         private fun openPrompt(){
             if(SkydiveForeground.active!=null){hide();return}
             runCatching{
