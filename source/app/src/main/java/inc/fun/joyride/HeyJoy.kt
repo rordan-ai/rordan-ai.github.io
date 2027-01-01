@@ -44,18 +44,33 @@ class HeyJoy:Service(){
             nm.createNotificationChannel(NotificationChannel("heyjoy","מילת השכמה",NotificationManager.IMPORTANCE_LOW))
             nm.createNotificationChannel(NotificationChannel("joyhit","Hey Joy זוהה",NotificationManager.IMPORTANCE_HIGH))
             check(nm.areNotificationsEnabled() && nm.getNotificationChannel("heyjoy").importance>0 && nm.getNotificationChannel("joyhit").importance>0)
-            check(SkydiveForeground.active==null && power.isInteractive && !getSystemService(KeyguardManager::class.java)!!.isKeyguardLocked)
+            val start=i?.getLongExtra("armedAt",-1L)?:-1L
+            val duration=WakePolicy.remaining(start,SystemClock.elapsedRealtime())
+            if(duration<=0){stopSelf();return START_NOT_STICKY}
+            if(flags and START_FLAG_REDELIVERY==0)check(SkydiveForeground.active==null && power.isInteractive && !getSystemService(KeyguardManager::class.java)!!.isKeyguardLocked)
             nm.cancel(642)
-            deadline=SystemClock.elapsedRealtime()+WakePolicy.MAX_LISTEN_MS
+            deadline=start+WakePolicy.MAX_LISTEN_MS
             startForeground(641,note("מתכונן · לחיצה לעצירה"),ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            val duration=WakePolicy.MAX_LISTEN_MS
             lock=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Joy:HeyJoy").apply{acquire(duration)}
             active=true;running=true;off=0;frames=0;peak=0;heard=false;attempts=0;message="טוען זיהוי מקומי…"
-            val start=SystemClock.elapsedRealtime()
             main.postDelayed({if(active){message="הסתיימה שעת המתנה";stopSelf()}},duration)
-            worker=Thread({listen(start)},"HeyJoy-local").apply{start()}
+            resumeWhenIdle(start)
         }catch(_:Exception){message="בדקו הרשאות מיקרופון והתראות";stopSelf()}
-        return START_NOT_STICKY
+        return if(active)START_REDELIVER_INTENT else START_NOT_STICKY
+    }
+    private fun resumeWhenIdle(start:Long){
+        if(!active)return
+        if(WakePolicy.remaining(start,SystemClock.elapsedRealtime())==0L){
+            message="הסתיימה שעת המתנה"
+            stopSelf()
+            return
+        }
+        if(SkydiveForeground.active!=null){
+            main.postDelayed({resumeWhenIdle(start)},700L)
+            return
+        }
+        message="טוען זיהוי מקומי…"
+        worker=Thread({listen(start)},"HeyJoy-local").apply{start()}
     }
     private fun listen(start:Long){
         fun usable()=active && SkydiveForeground.active==null &&
@@ -107,9 +122,20 @@ class HeyJoy:Service(){
             runCatching{record?.stop()};runCatching{record?.release()}
             main.post{
                 if(active){
-                    if(hit && usable())wake() else message=failure?:"ההמתנה הסתיימה · בדקו שהמיקרופון פנוי"
-                    if(failure!=null)android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
-                    stopSelf()
+                    worker=null
+                    if(WakePolicy.remaining(start,SystemClock.elapsedRealtime())==0L){
+                        message="הסתיימה שעת המתנה"
+                        stopSelf()
+                    }else if(failure!=null && SkydiveForeground.active==null){
+                        message=failure.orEmpty()
+                        android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show()
+                        stopSelf()
+                    }else{
+                        message="המתנה מושהית בזמן השיחה"
+                        nm.notify(641,note("ההמתנה תתחדש אחרי השיחה · לחיצה לעצירה"))
+                        if(hit && usable())wake()
+                        main.postDelayed({resumeWhenIdle(start)},if(hit)5500L else 900L)
+                    }
                 }
             }
         }

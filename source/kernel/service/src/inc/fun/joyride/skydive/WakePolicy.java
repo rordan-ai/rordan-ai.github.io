@@ -19,6 +19,10 @@ public final class WakePolicy {
         for (double c : conf) if (!Double.isFinite(c) || c < 0.65 || c > 1.0) return false;
         return conf[1] >= MIN_CONF && conf[0]+conf[1] >= 1.55;
     }
+    public static long remaining(long start,long now) {
+        long deadline=start+MAX_LISTEN_MS;
+        return usable(start,deadline,now)?deadline-now:0L;
+    }
     public static boolean usable(long started, long deadline, long now) {
         return started >= 0 && deadline > started && deadline - started <= MAX_LISTEN_MS &&
             now >= started && now < deadline;

@@ -30,4 +30,14 @@ class WakeGuardTest {
         assertFalse(WakePolicy.usable(100,3600100,3600100))
         assertFalse(WakePolicy.usable(100,3600101,300))
     }
+
+    @Test fun conversationsNeverRenewStandby(){
+        val start=2000L
+        assertEquals(3600000L,WakePolicy.remaining(start,start))
+        assertEquals(2400000L,WakePolicy.remaining(start,start+1200000L))
+        assertEquals(1L,WakePolicy.remaining(start,start+3599999L))
+        assertEquals(0L,WakePolicy.remaining(start,start+3600000L))
+        assertEquals(0L,WakePolicy.remaining(start,start-1))
+        assertEquals(0L,WakePolicy.remaining(-1,100))
+    }
 }

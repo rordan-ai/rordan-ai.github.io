@@ -73,7 +73,6 @@ class JoySessionService:VoiceInteractionSessionService(){
                !GuardList.reviewed(c) || !ChatLogin(c.applicationContext).signedIn ||
                inc.`fun`.joyride.skydive.KeyStoreConfig(c).selected!=inc.`fun`.joyride.skydive.Engine.SKY ||
                SkydiveForeground.active!=null)return false
-            c.stopService(Intent(c,HeyJoy::class.java))
             if(inc.`fun`.joyride.skydive.SkydiveWindows.instance==null)return false
             c.startForegroundService(Intent(c,SkydiveForeground::class.java).putExtra("task","").putExtra("engine","SKY").putExtra("quick",true))
             true
@@ -121,7 +120,6 @@ class WakePrompt:Activity(){
     private val handler=Handler(Looper.getMainLooper())
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
-        stopService(Intent(this,HeyJoy::class.java))
         getSystemService(NotificationManager::class.java)?.cancel(642)
         setContentView(LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(48,64,48,64)

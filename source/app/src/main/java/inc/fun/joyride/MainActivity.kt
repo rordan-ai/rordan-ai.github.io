@@ -599,7 +599,7 @@ class MainActivity : ComponentActivity() {
         val missing=listOf(Manifest.permission.RECORD_AUDIO,Manifest.permission.POST_NOTIFICATIONS)
             .filter{checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED}
         if(missing.isNotEmpty()){requestPermissions(missing.toTypedArray(),641);return}
-        try{startForegroundService(Intent(this,HeyJoy::class.java))}
+        try{startForegroundService(Intent(this,HeyJoy::class.java).putExtra("armedAt",SystemClock.elapsedRealtime()))}
         catch(_:RuntimeException){HeyJoy.message="לא ניתן להפעיל כעת את המיקרופון"}
     }
     private fun wakeSettings(){
@@ -609,7 +609,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(20),dp(10),dp(20),dp(8))
         }
         val info=TextView(this).apply{
-            text="בחרו שם ואמרו Hey ואחריו השם. ההמתנה מקומית עד שעה, גם במסך כבוי. המיקרופון גלוי בהתראה, ללא שמירת קול. הזיהוי מסיים המתנה. בהפעלה מיידית בטלפון פתוח הוא מתחיל שיתוף ושליטה. ייתכן שימוש מוגבר בסוללה."
+            text="בחרו שם ואמרו Hey ואחריו השם. ההמתנה מקומית עד שעה, גם במסך כבוי. המיקרופון גלוי בהתראה, ללא שמירת קול. ההמתנה מתחדשת אחרי שיחה עד תום השעה המקורית. בהפעלה מיידית בטלפון פתוח הוא מתחיל שיתוף ושליטה. ייתכן שימוש מוגבר בסוללה."
             textSize=16f
         }
         pane.addView(info)
@@ -686,7 +686,7 @@ class MainActivity : ComponentActivity() {
                 val via=if(role.isRoleHeld(RoleManager.ROLE_ASSISTANT))
                     "לאחר זיהוי ייפתח העוזר." else "לאחר זיהוי לחצו על ההתראה. לפתיחה אוטומטית הגדירו את Joy כעוזר ברירת המחדל."
                 dialog=AlertDialog.Builder(this).setTitle("Hey Joy · האזנה ברקע")
-                    .setMessage("המיקרופון יאזין מקומית עד שעה גם מחוץ לאפליקציה. האזנה זו תחליף את שם ההשכמה ל־Joy. לעצירה לחצו על ההתראה. $via הפעלה מיידית בטלפון פתוח מתחילה שיתוף ושליטה ללא לחיצה. בטלפון נעול נדרשת פתיחת נעילה.")
+                    .setMessage("המיקרופון יאזין מקומית עד שעה גם מחוץ לאפליקציה. אחרי שיחה ההמתנה תתחדש עד סוף השעה המקורית. האזנה זו תחליף את שם ההשכמה ל־Joy. לעצירה לחצו על ההתראה. $via הפעלה מיידית בטלפון פתוח מתחילה שיתוף ושליטה ללא לחיצה. בטלפון נעול נדרשת פתיחת נעילה.")
                     .setNegativeButton("ביטול",null)
                     .setPositiveButton("הפעלת האזנה"){_,_->
                         if(!HeyJoy.running && !live){
@@ -739,7 +739,6 @@ class MainActivity : ComponentActivity() {
         message = ""
         if (!ready) return show(Page.SIGN_IN)
         if(engine.cloud && !vault.has(engine)){chooseEngine();return}
-        if(HeyJoy.running){HeyJoy.message="ההמתנה נעצרה לשיחה";stopService(Intent(this,HeyJoy::class.java))}
         pendingStart = true
         controlsWait.begin(SystemClock.uptimeMillis())
         refresh()
