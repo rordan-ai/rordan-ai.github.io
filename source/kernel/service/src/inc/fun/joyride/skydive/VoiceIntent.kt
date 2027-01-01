@@ -43,8 +43,8 @@ internal object VoiceIntent {
                     first(q)->hits.first()
                     else->null
                 }?:return null
-                return hit.firstOrNull{it.id in setOf("message_text","conversations_row_message","message_preview","message_caption","last_message")}?.text
-                    ?:hit.firstOrNull{!it.text.equals(sender,true)&& !it.text.matches(Regex("[0-9: /.-]+"))}?.text
+                return hit.singleOrNull{it.id in setOf("message_text","conversations_row_message","message_preview","message_caption","last_message")}?.text
+                    ?:hit.singleOrNull{!it.text.equals(sender,true)&& !it.text.matches(Regex("[0-9: /.-]+"))}?.text
             }
         }
         if(message(q)&&(last(q)||first(q))){

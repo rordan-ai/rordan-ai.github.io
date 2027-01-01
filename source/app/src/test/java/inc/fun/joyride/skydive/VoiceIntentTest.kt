@@ -34,6 +34,7 @@ class VoiceIntentTest {
             VoiceIntent.Piece("יובל",100,"sender_name",false,2),VoiceIntent.Piece("אחר",110,"message_text",false,2))
         val q=VoiceIntent.read("אפשר להקריא לי את ההודעה האחרונה מדורית בוואטסאפ?")!!
         assertEquals("שלי",VoiceIntent.onScreen(q,"com.whatsapp",p))
+        assertNull(VoiceIntent.onScreen(q,"com.whatsapp",p.map{it.copy(group=1)}))
         assertNull(VoiceIntent.onScreen("ההודעה האחרונה מגל","com.whatsapp",p))
     }
     @Test fun titleBeforeAuthor(){

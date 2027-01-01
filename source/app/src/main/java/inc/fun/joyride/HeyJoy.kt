@@ -35,7 +35,7 @@ class HeyJoy:Service(){
             .setWhen(System.currentTimeMillis()+(deadline-SystemClock.elapsedRealtime()).coerceAtLeast(0L))
             .setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true)
             .setContentText(line).setContentIntent(stop).setOngoing(true)
-            .addAction(Notification.Action.Builder(null,"עצירה",stop).build()).build()
+            .addAction(Notification.Action.Builder(null,"סיום ההאזנה לשעה",stop).build()).build()
     }
     override fun onStartCommand(i:Intent?,flags:Int,id:Int):Int{
         if(i?.action=="stop"){message="ההמתנה נעצרה";stopSelf();return START_NOT_STICKY}
@@ -72,7 +72,10 @@ class HeyJoy:Service(){
         message="טוען זיהוי מקומי…"
         worker=Thread({listen(start)},"HeyJoy-local").apply{start()}
     }
+    private var micRetries=0
     private fun listen(start:Long){
+        val priorFrames=frames
+        var recoverable=false
         fun usable()=active && SkydiveForeground.active==null &&
             WakePolicy.usable(start,start+WakePolicy.MAX_LISTEN_MS,SystemClock.elapsedRealtime())
         var hit=false
@@ -115,7 +118,9 @@ class HeyJoy:Service(){
                     buf.fill(0)
                 }
             }
-        }catch(ex:Exception){failure="תקלה בשלב $stage · ${ex.javaClass.simpleName}"}
+        }catch(ex:Exception){
+            recoverable=ex !is SecurityException && (stage=="פתיחת המיקרופון" || stage=="קריאת המיקרופון")
+            failure="תקלה בשלב $stage · ${ex.javaClass.simpleName}"}
         catch(ex:LinkageError){failure="מנוע הדיבור לא נטען · ${ex.javaClass.simpleName}"}
         finally{
             buf.fill(0)
@@ -123,16 +128,22 @@ class HeyJoy:Service(){
             main.post{
                 if(active){
                     worker=null
+                    if(frames-priorFrames>=80000L)micRetries=0
                     if(WakePolicy.remaining(start,SystemClock.elapsedRealtime())==0L){
                         message="הסתיימה שעת המתנה"
                         stopSelf()
+                    }else if(failure!=null && recoverable && micRetries<3 && SkydiveForeground.active==null){
+                        micRetries++
+                        message="ממתינה שהמיקרופון יתפנה"
+                        nm.notify(641,note(message))
+                        main.postDelayed({resumeWhenIdle(start)},1200L*micRetries)
                     }else if(failure!=null && SkydiveForeground.active==null){
                         message=failure.orEmpty()
                         android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show()
                         stopSelf()
                     }else{
                         message="המתנה מושהית בזמן השיחה"
-                        nm.notify(641,note("ההמתנה תתחדש אחרי השיחה · לחיצה לעצירה"))
+                        nm.notify(641,note("ההמתנה תתחדש אחרי השיחה · לחיצה תבטל את ההמתנה"))
                         if(hit && usable())wake()
                         main.postDelayed({resumeWhenIdle(start)},if(hit)5500L else 900L)
                     }
