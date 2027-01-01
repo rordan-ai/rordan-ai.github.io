@@ -13,3 +13,11 @@
 # Vosk resolves native method names via JNA in minified builds.
 -keep class org.vosk.** { *; }
 -keep class com.sun.jna.** { *; }
+
+
+# JNA's desktop-only Native.AWT helper is referenced by its kept JNI classes.
+# Android uses the Vosk bindings only and never calls these desktop window APIs.
+-dontwarn java.awt.Component
+-dontwarn java.awt.GraphicsEnvironment
+-dontwarn java.awt.HeadlessException
+-dontwarn java.awt.Window
