@@ -65,4 +65,19 @@ class VoiceIntentTest {
         val inputs=listOf("session.created","conversation.item.input_audio_transcription.completed","computer.commands","computer.safety.started")
         assertEquals(listOf("session.created","computer.commands","computer.safety.started"),inputs.filterNot(::localTranscript))
     }
+
+    @Test fun appNamesAreNotSenders(){
+        val rows=listOf(VoiceIntent.Piece("בוקר טוב",100,"message_text"))
+        for(q in listOf("ההודעה האחרונה של הוואטסאפ","ההודעה האחרונה בווטסאפ","הודעה אחרונה מהוואטסאפ","ההודעה הראשונה מלמעלה במסך")){
+            assertEquals(q,"בוקר טוב",VoiceIntent.onScreen(q,"com.whatsapp",rows))
+        }
+    }
+    @Test fun targetedPost(){
+        val p=listOf(VoiceIntent.Piece("מחבר אחר לגמרי",10,"author",true,1),VoiceIntent.Piece("מזג האוויר",20,"post_title",true,1),
+            VoiceIntent.Piece("דורית",30,"author",true,2),VoiceIntent.Piece("מדד הבורסה",40,"post_title",true,2))
+        assertEquals("מזג האוויר",VoiceIntent.onScreen("הכותרת הראשונה על המסך","com.facebook.katana",p))
+        assertNull(VoiceIntent.onScreen("הפוסט של יובל","com.facebook.katana",p))
+        assertEquals("מדד הבורסה",VoiceIntent.onScreen("הכותרת של הפוסט של דורית בפייסבוק","com.facebook.katana",p))
+        assertEquals("מדד הבורסה",VoiceIntent.onScreen("הכותרת על הבורסה","com.facebook.katana",p))
+    }
 }

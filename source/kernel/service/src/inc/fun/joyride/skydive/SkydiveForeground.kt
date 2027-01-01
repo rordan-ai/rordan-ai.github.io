@@ -145,12 +145,13 @@ class SkydiveForeground : android.app.Service() {
         fun attempt(retry:Boolean){
             if(!current())return
             reader.execute{
+                var hint="לא נמצא טקסט נגיש בחלון הזה"
                 val content=runCatching {
                     if(!current())return@runCatching null
                     val root=ax.windows.firstOrNull{it.id==t.id && it.isFocused && it.isActive && it.displayId==0}?.root?:return@runCatching null
                     val items=mutableListOf<VoiceIntent.Piece>()
-                    val until=SystemClock.elapsedRealtime()+1400L
-                    var remaining=800
+                    val until=SystemClock.elapsedRealtime()+(if(retry)1100L else 2200L)
+                    var remaining=if(retry)800 else 1600
                     var groups=0
                     fun visit(node:android.view.accessibility.AccessibilityNodeInfo,depth:Int,parent:Int=-1){
                         if(!current() || SystemClock.elapsedRealtime()>until){remaining=0;return}
@@ -160,6 +161,7 @@ class SkydiveForeground : android.app.Service() {
                         val group=if(node.collectionItemInfo!=null || (parent<0 && node.isClickable && node.childCount in 1..16))groups++ else parent
                         val box=Rect()
                         node.getBoundsInScreen(box)
+                        if(!node.isVisibleToUser && !box.isEmpty && !Rect.intersects(box,bounds))return
                         if(node.isVisibleToUser && Rect.intersects(box,bounds)){
                             val text=node.text?.toString()?.trim().orEmpty().ifBlank{
                                 if((node.childCount==0 || node.isHeading || id.contains("message") || id.contains("post")) && !node.className.toString().endsWith("Button"))node.contentDescription?.toString()?.trim().orEmpty() else ""
@@ -173,6 +175,8 @@ class SkydiveForeground : android.app.Service() {
                     }
                     visit(root,0)
         
+                    if(remaining<=0)hint="לא הצלחתי לסרוק את כל התוכן בזמן. גללו לפריט המבוקש ונסו שוב"
+                    else if(items.isNotEmpty())hint="מצאתי טקסט במסך, אבל לא זיהיתי את הפריט שביקשת"
                     if(remaining<=0 || !current())null else VoiceIntent.onScreen(request,t.app,items)?.take(1400)
                 }.getOrNull()
                 main.post{
@@ -187,7 +191,7 @@ class SkydiveForeground : android.app.Service() {
                         return@post
                     }
                     main.removeCallbacks(timeout)
-                    speak(content?.takeIf{it.isNotBlank()}?:"לא מצאתי טקסט נגיש שמתאים לבקשה במסך הזה"){if(current())reading=false}
+                    speak(content?.takeIf{it.isNotBlank()}?:hint){if(current())reading=false}
                 }
             }
         }

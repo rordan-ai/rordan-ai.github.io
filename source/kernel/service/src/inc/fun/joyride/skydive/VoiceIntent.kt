@@ -27,7 +27,7 @@ internal object VoiceIntent {
         val sorted=items.sortedBy{it.top}
         val rows=sorted.filter{it.group>=0}.groupBy{it.group}.values.map{r->r.map{it.text}.distinct().joinToString(". ")}
         if(message(q)){
-            val plain=q.replace(Regex("(?:של |ב|מ)?וואטסאפ|(?:על ה|ב)מסך|מלמעלה|מלמטה")," ").trim()
+            val plain=q.replace(Regex("(?:של +|[במ] *)?ה?וואטסאפ|(?:על ה|[במ]ה?)מסך|מלמעלה|מלמטה|ה?מוצגת|שמופיעה")," ").trim()
             val sender=Regex("(?:^| )(?:מאת |מ |של |מ)(.+)$").find(plain)?.groupValues?.get(1)
                 ?.replace(Regex(" (?:ה)?(?:אחרונה|ראשונה)$"),"")?.trim()
             if(!sender.isNullOrBlank()){
@@ -65,8 +65,16 @@ internal object VoiceIntent {
                 return row?.map{it.text}?.filterNot{time.matches(it)}?.distinct()?.joinToString(". ")?.ifBlank{null}
             }
         }
-        if(title(q)&& !q.contains(" על ")){
-            val useful=sorted.filter{p->p.text.length>=3 && !Regex("(?i)^(facebook|פייסבוק|דף הבית|בית|התראות|חברים|תפריט|חיפוש|סטוריז|סיפורים|מה בראש שלך.*|מה דעתך.*|פוסטים|פיד|הצעות עבורך|ממומן|לייק|שתף|שיתוף|תגובה|תגובות|home|feed|stories|reels|notifications|search|like|comment|share|sponsored|what.s on your mind.*)$").matches(p.text)}
+        if(title(q)){
+            val plain=q.replace("על המסך","").replace(Regex("(?:של +|[במ] *)?ה?(?:פייסבוק|facebook)")," ").trim()
+            val authorName=Regex(" (?:של|מאת) +(.+)$").find(plain.replace(Regex(" של ה?פוסט")," פוסט"))?.groupValues?.get(1)?.trim()
+                ?.takeUnless{it.startsWith("פוסט") || it.startsWith("הפוסט")}
+            val topic=plain.substringAfter(" על ","").trim()
+            val eligible=if(authorName==null)sorted else {
+                val groups=sorted.filter{it.group>=0 && it.text.equals(authorName,true) && (it.heading || Regex("author|user_name|profile").containsMatchIn(it.id))}.map{it.group}.toSet()
+                sorted.filter{it.group in groups && !it.text.equals(authorName,true)}
+            }
+            val useful=eligible.filter{p->!Regex("author|sender|user_name|profile").containsMatchIn(p.id) && (topic.isEmpty()||p.text.contains(topic,true)) && p.text.length>=3 && !Regex("(?i)^(facebook|פייסבוק|דף הבית|בית|התראות|חברים|תפריט|חיפוש|סטוריז|סיפורים|מה בראש שלך.*|מה דעתך.*|פוסטים|פיד|הצעות עבורך|ממומן|לייק|שתף|שיתוף|תגובה|תגובות|home|feed|stories|reels|notifications|search|like|comment|share|sponsored|what.s on your mind.*)$").matches(p.text)}
             val headings=useful.filter{Regex("headline|post_title|article_title|story_title").containsMatchIn(it.id)}
                 .ifEmpty{useful.filter{it.heading && !Regex("author|sender|user_name|profile").containsMatchIn(it.id)}}
             val pool=headings.ifEmpty{useful.filter{it.text.length>=10 && (it.group>=0||it.id.contains("post")||fb) && it.text.contains(' ')}}
