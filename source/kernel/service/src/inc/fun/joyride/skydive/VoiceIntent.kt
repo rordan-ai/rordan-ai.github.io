@@ -2,7 +2,7 @@ package inc.`fun`.joyride.skydive
 
 internal object VoiceIntent {
     private fun clean(s:String)=s.replace(Regex("[.,!?״׳'׳:־-]+")," ").replace(Regex(" +")," ").trim()
-    fun read(s:String)=Regex("^(?:בבקשה )?(?:הקריא|הקראי|הקרא|הקריאי|תקראי|תקריאי|תקריא|תקרא|קרא|קראי)(?: לי)?(?: את)? +(.+)$").matchEntire(clean(s).removePrefix("גוי "))?.groupValues?.get(1)
+    fun read(s:String)=Regex("^(?:(?:בבקשה|את יכולה|אפשר|תוכלי) )?(?:להקריא|לקרוא|הקריא|הקראי|הקרא|הקריאי|תקראי|תקריאי|תקריא|תקרא|קרא|קראי)(?: לי)?(?: את)? +(.+)$").matchEntire(clean(s).removePrefix("ג וי ").removePrefix("גוי ").removePrefix("אני רוצה ש"))?.groupValues?.get(1)
     fun feedback(s:String):String?{
         val normalized=clean(s).replace(Regex("(?i)waze|ו+י+ז"),"וייז")
         val enter=Regex("^(?:בבקשה )?(?:כנסי?|היכנסי?|הכנסי?|תיכנסי?|תכנסי?|עברי?|תעברי?) (?:אל |לתוך |ל ?)?(.+)$").matchEntire(normalized)
@@ -19,13 +19,34 @@ internal object VoiceIntent {
     private fun last(q:String)=q.contains("אחרונ")||q.contains("מלמטה")||q.contains("חדשה ביותר")
     private fun first(q:String)=q.contains("ראשונ")||q.contains("מלמעלה")
     fun onScreen(request:String,app:String,items:List<Piece>):String?{
-        val q=clean(request).lowercase()
+        val q=clean(request).lowercase().replace(Regex("ו+א?טסא?פ|ו+צאפ|ו+א?טס אפ|whatsapp"),"וואטסאפ")
         val wa=app=="com.whatsapp"||app=="com.whatsapp.w4b"
         val fb=app=="com.facebook.katana"||app=="com.facebook.lite"
         if((Regex("ו+א?טסא?פ|ו+א?טסאפ|whatsapp|וואטסאפ|ו+צאפ").containsMatchIn(q)&&!wa)||
             ((q.contains("פייסבוק")||q.contains("facebook"))&&!fb))return null
         val sorted=items.sortedBy{it.top}
         val rows=sorted.filter{it.group>=0}.groupBy{it.group}.values.map{r->r.map{it.text}.distinct().joinToString(". ")}
+        if(message(q)){
+            val plain=q.replace(Regex("(?:של |ב|מ)?וואטסאפ|(?:על ה|ב)מסך|מלמעלה|מלמטה")," ").trim()
+            val sender=Regex("(?:^| )(?:מאת |מ |של |מ)(.+)$").find(plain)?.groupValues?.get(1)
+                ?.replace(Regex(" (?:ה)?(?:אחרונה|ראשונה)$"),"")?.trim()
+            if(!sender.isNullOrBlank()){
+                val senders=sorted.filter{it.id in setOf("conversations_row_contact_name","contact_name","sender_name","group_sender_name","conversation_contact_name") && it.text.trim().equals(sender,true)}
+                val hits=sorted.filter{p->p.group>=0}.groupBy{it.group}.values.filter{group->
+                    group.any{it in senders || (it.text.trim().equals(sender,true) && !it.id.contains("message"))}
+                }
+                val hit=when{
+                    hits.size==1->hits.first()
+                    hits.isEmpty()->null
+                    last(q)&&hits.any{row->row.any{it.id.startsWith("conversations_row")}}->hits.first()
+                    last(q)->hits.last()
+                    first(q)->hits.first()
+                    else->null
+                }?:return null
+                return hit.firstOrNull{it.id in setOf("message_text","conversations_row_message","message_preview","message_caption","last_message")}?.text
+                    ?:hit.firstOrNull{!it.text.equals(sender,true)&& !it.text.matches(Regex("[0-9: /.-]+"))}?.text
+            }
+        }
         if(message(q)&&(last(q)||first(q))){
             val body=sorted.filter{it.id in setOf("message_text","message_caption","caption","text_message","message_body")}
             val previews=sorted.filter{it.id in setOf("conversations_row_message","conversation_row_message","last_message","message_preview")}
@@ -44,11 +65,17 @@ internal object VoiceIntent {
                 return row?.map{it.text}?.filterNot{time.matches(it)}?.distinct()?.joinToString(". ")?.ifBlank{null}
             }
         }
-        if(title(q)&&(first(q)||last(q))){
+        if(title(q)&& !q.contains(" על ")){
             val useful=sorted.filter{p->p.text.length>=3 && !Regex("(?i)^(facebook|פייסבוק|דף הבית|בית|התראות|חברים|תפריט|חיפוש|סטוריז|סיפורים|מה בראש שלך.*|מה דעתך.*|פוסטים|פיד|הצעות עבורך|ממומן|לייק|שתף|שיתוף|תגובה|תגובות|home|feed|stories|reels|notifications|search|like|comment|share|sponsored|what.s on your mind.*)$").matches(p.text)}
-            val headings=useful.filter{it.heading||Regex("headline|post_title|article_title|story_title").containsMatchIn(it.id)}
+            val headings=useful.filter{Regex("headline|post_title|article_title|story_title").containsMatchIn(it.id)}
+                .ifEmpty{useful.filter{it.heading && !Regex("author|sender|user_name|profile").containsMatchIn(it.id)}}
             val pool=headings.ifEmpty{useful.filter{it.text.length>=10 && (it.group>=0||it.id.contains("post")||fb) && it.text.contains(' ')}}
-            val p=if(last(q))pool.lastOrNull() else pool.firstOrNull()
+            val p=when{
+                last(q)->pool.lastOrNull()
+                q.contains("שני")->pool.getOrNull(1)
+                q.contains("שלישי")->pool.getOrNull(2)
+                else->pool.firstOrNull()
+            }
             return p?.text?.lineSequence()?.firstOrNull()?.take(220)
         }
         return select(clean(request),sorted.map{it.text},rows)

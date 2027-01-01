@@ -19,27 +19,35 @@ internal class WindowFeed(private val owner:SkydiveForeground,private val textur
     @Volatile private var epoch=-1L
     @Volatile private var closed=false
     private var failures=0
-    private var waiting=false
+    private val gate=CaptureGate()
+    private fun now()=android.os.SystemClock.elapsedRealtime()
     private val poll=object:Runnable{
         override fun run(){
             if(closed||!live())return
             ui.postDelayed(this,450L)
-            if(waiting)return
+            when(gate.poll(now())){
+                CaptureGate.Result.WAIT -> return
+                CaptureGate.Result.STOP -> {owner.end("תצוגת החלון נתקעה. יש לפתוח שיחה חדשה");return}
+                CaptureGate.Result.RETRY -> {failed();return}
+                CaptureGate.Result.READY -> Unit
+            }
             val window=owner.currentWindow()?:return
             val token=owner.generation
             if(token<0)return
-            waiting=true
+            val ticket=gate.begin(now())
             try{
                 owner.windowService().takeScreenshotOfWindow(window,owner.mainExecutor,
                     object:AccessibilityService.TakeScreenshotCallback{
-                        override fun onFailure(errorCode:Int){waiting=false;failed()}
+                        override fun onFailure(errorCode:Int){if(gate.accepts(ticket)){gate.finish(ticket);failed()}}
                         override fun onSuccess(result:AccessibilityService.ScreenshotResult){
                             val buffer=result.hardwareBuffer
                             try{
-                                if(!valid(window,token)){waiting=false;return}
+                                if(!gate.accepts(ticket))return
+                                if(!valid(window,token)){gate.finish(ticket);return}
                                 val bitmap=Bitmap.wrapHardwareBuffer(buffer,result.colorSpace) ?: error("No image")
                                 val dims=size
                                 val canvas=surface.lockHardwareCanvas()
+                                gate.posted(ticket,now())
                                 epoch=-1
                                 try{
                                     canvas.drawColor(Color.BLACK)
@@ -47,11 +55,11 @@ internal class WindowFeed(private val owner:SkydiveForeground,private val textur
                                     if(valid(window,token))epoch=token
                                 }finally{surface.unlockCanvasAndPost(canvas)}
                                 failures=0
-                            }catch(_:Exception){waiting=false;failed()}
+                            }catch(_:Exception){if(gate.accepts(ticket))gate.finish(ticket);failed()}
                             finally{buffer.close()}
                         }
                     })
-            }catch(_:Exception){waiting=false;failed()}
+            }catch(_:Exception){if(gate.accepts(ticket))gate.finish(ticket);failed()}
         }
     }
     private fun valid(id:Int,token:Long)=!closed && live() && owner.currentWindow()==id && owner.generation==token
@@ -63,7 +71,7 @@ internal class WindowFeed(private val owner:SkydiveForeground,private val textur
         texture.startListening{frame->
             val tag=epoch
             if(tag>=0 && !closed && live() && owner.generation==tag)sink.onFrameCaptured(frame)
-            ui.post{waiting=false}
+            ui.post{gate.finish(gate.ticket)}
         }
         ui.post(poll)
     }

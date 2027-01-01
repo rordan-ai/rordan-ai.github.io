@@ -131,9 +131,10 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
             if (buffer.binary || buffer.data.remaining() > 65536) return finish("Invalid message")
             val data = Charsets.UTF_8.decode(buffer.data).toString()
             val event=runCatching{JSONObject(data)}.getOrNull()
-            if(event?.optString("type")=="conversation.item.input_audio_transcription.completed"){
-                val t=event.optString("transcript","")
+            if(localTranscript(event?.optString("type"))){
+                val t=event?.optString("transcript","").orEmpty()
                 main.post{if(!closed && live && owner.azure==null)owner.command(t)}
+                return // The control protocol rejects transcription events.
             }
             calls.post("event", data)
         }

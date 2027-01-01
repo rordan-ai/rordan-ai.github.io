@@ -28,4 +28,41 @@ class VoiceIntentTest {
         val p=listOf(VoiceIntent.Piece("Facebook",0,heading=true),VoiceIntent.Piece("כותרת שנייה",400,heading=true),VoiceIntent.Piece("כותרת ראשונה",120,heading=true))
         assertEquals("כותרת ראשונה",VoiceIntent.onScreen("הכותרת הראשונה מלמעלה בפייסבוק","com.facebook.katana",p))
     }
+
+    @Test fun namedMessageBeforePosition(){
+        val p=listOf(VoiceIntent.Piece("דורית",10,"sender_name",false,1),VoiceIntent.Piece("שלי",20,"message_text",false,1),
+            VoiceIntent.Piece("יובל",100,"sender_name",false,2),VoiceIntent.Piece("אחר",110,"message_text",false,2))
+        val q=VoiceIntent.read("אפשר להקריא לי את ההודעה האחרונה מדורית בוואטסאפ?")!!
+        assertEquals("שלי",VoiceIntent.onScreen(q,"com.whatsapp",p))
+        assertNull(VoiceIntent.onScreen("ההודעה האחרונה מגל","com.whatsapp",p))
+    }
+    @Test fun titleBeforeAuthor(){
+        val p=listOf(VoiceIntent.Piece("שם המחבר",10,"author",true),VoiceIntent.Piece("חדשות היום",20,"post_title"))
+        assertEquals("חדשות היום",VoiceIntent.onScreen("כותרת של פוסט בפייסבוק","com.facebook.katana",p))
+    }
+    @Test fun timeoutAndLateFrame(){
+        val gate=CaptureGate()
+        val old=gate.begin(10)
+        assertEquals(CaptureGate.Result.WAIT,gate.poll(2509))
+        assertEquals(CaptureGate.Result.RETRY,gate.poll(2510))
+        val current=gate.begin(2600)
+        assertFalse(gate.accepts(old))
+        gate.finish(old)
+        assertTrue(gate.accepts(current))
+        gate.posted(current,2640)
+        assertFalse(gate.accepts(current))
+        assertEquals(CaptureGate.Result.STOP,gate.poll(5200))
+        gate.finish(current)
+        assertEquals(CaptureGate.Result.READY,gate.poll(5210))
+    }
+    @Test fun singleReplyAfterCancellation(){
+        val results=mutableListOf<Boolean>()
+        val once=Once{results.add(it)}
+        once.finish(false);once.finish(true)
+        assertEquals(listOf(false),results)
+    }
+    @Test fun transcriptNeverSentAsControl(){
+        val inputs=listOf("session.created","conversation.item.input_audio_transcription.completed","computer.commands","computer.safety.started")
+        assertEquals(listOf("session.created","computer.commands","computer.safety.started"),inputs.filterNot(::localTranscript))
+    }
 }
