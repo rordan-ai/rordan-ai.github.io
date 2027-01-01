@@ -12,16 +12,22 @@ import android.view.*
 import inc.`fun`.joyride.skydive.SkydiveForeground
 
 import inc.`fun`.joyride.skydive.WakeTicket
+import inc.`fun`.joyride.skydive.Engine
+import inc.`fun`.joyride.skydive.KeyStoreConfig
+import inc.`fun`.joyride.skydive.SkydiveWindows
 
 class JoyAssistant:VoiceInteractionService(){
     companion object {
         private var current:JoyAssistant?=null
         private val wakeTicket=WakeTicket()
+        internal fun selected(c:Context):Boolean =
+            runCatching { c.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT)==true }.getOrDefault(false) ||
+                runCatching { VoiceInteractionService.isActiveService(c,ComponentName(c, JoyAssistant::class.java)) }.getOrDefault(false)
         fun consume(token:String?)=wakeTicket.consume(token,SystemClock.elapsedRealtime())
         fun show(fromDetector:Boolean=false):Boolean{
             val a=current?:return false
             return runCatching{
-                if(!a.getSystemService(RoleManager::class.java)!!.isRoleHeld(RoleManager.ROLE_ASSISTANT))return false
+                if(!selected(a))return false
                 val args=Bundle().apply{putBoolean("localWake",true)}
                 if(fromDetector && a.getSharedPreferences("setup",0).getBoolean("quickSky",false) &&
                     a.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==false &&
@@ -45,46 +51,124 @@ class JoyAssistant:VoiceInteractionService(){
     override fun onDestroy(){if(current===this)current=null;super.onDestroy()}
 }
 
+internal object AssistantPolicy {
+    private val external = VoiceInteractionSession.SHOW_SOURCE_APPLICATION or
+        VoiceInteractionSession.SHOW_SOURCE_ACTIVITY or VoiceInteractionSession.SHOW_SOURCE_NOTIFICATION
+
+    fun permittedSource(flags:Int, localWake:Boolean, verifiedWake:Boolean):Boolean =
+        if(localWake) verifiedWake else flags and external == 0
+
+    enum class Next { START, WAIT, PROMPT, STOP }
+    fun next(elapsed:Long, unlocked:Boolean, authorized:Boolean, connected:Boolean, active:Boolean):Next = when {
+        active || !unlocked || elapsed !in 0L..4000L -> Next.STOP
+        !authorized -> Next.PROMPT
+        !connected -> Next.WAIT
+        else -> Next.START
+    }
+}
+
+private fun Context.unlocked() =
+    getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==false &&
+    getSystemService(PowerManager::class.java)?.isInteractive==true
+
 class JoySessionService:VoiceInteractionSessionService(){
     override fun onNewSession(args:Bundle?):VoiceInteractionSession=object:VoiceInteractionSession(this){
-        override fun onCreateContentView():View=Button(context).apply{
-            text="פתיחת Joy"
-            setOnClickListener{openPrompt()}
+        override fun onPrepareShow(args:Bundle?,flags:Int){
+            super.onPrepareShow(args,flags)
+            setUiEnabled(false)
         }
         override fun onShow(args:Bundle?,flags:Int){
             super.onShow(args,flags)
-            val manual=args?.getBoolean("localWake")!=true &&
-                flags and (VoiceInteractionSession.SHOW_SOURCE_APPLICATION or VoiceInteractionSession.SHOW_SOURCE_ACTIVITY or VoiceInteractionSession.SHOW_SOURCE_NOTIFICATION)==0
-            val detected=args?.getBoolean("localWake")==true && JoyAssistant.consume(args?.getString("wakeTicket"))
-            if((manual || detected) && quick()){
-                context.getSystemService(NotificationManager::class.java)?.cancel(642)
-                hide()
+            if(SkydiveForeground.active!=null){hide();return}
+            val local=args?.getBoolean("localWake")==true
+            val verified=local && JoyAssistant.consume(args?.getString("wakeTicket"))
+            val quick=AssistantPolicy.permittedSource(flags,local,verified) && context.unlocked() &&
+                context.getSharedPreferences("setup",0).getBoolean("quickSky",false)
+            val target=if(quick)AssistantStart.request(context) else Intent(context,WakePrompt::class.java)
+            runCatching{startAssistantActivity(target)}.onFailure{
+                // Keep the same one-use request when a vendor rejects assistant task mode.
+                runCatching{context.startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}.onFailure{
+                    Toast.makeText(context,"לא ניתן לפתוח את Joy. בדקו את בחירת העוזר בהגדרות",Toast.LENGTH_LONG).show()
+                }
+            }
+            hide()
+        }
+    }
+}
+
+/** Foreground handoff for Android's microphone permission check. No home action or share dialog. */
+class AssistantStart:Activity(){
+    companion object {
+        private val handoff=WakeTicket()
+        internal fun request(c:Context)=Intent(c,AssistantStart::class.java)
+            .putExtra("handoff",handoff.issue(SystemClock.elapsedRealtime()))
+    }
+    private val handler=Handler(Looper.getMainLooper())
+    private var started=-1L
+    private val retry=Runnable{attempt()}
+    private var done=false
+    override fun onCreate(state:Bundle?){
+        super.onCreate(state)
+        // ACTION_ASSIST here requires the system signature permission in the manifest.
+        if(state!=null || !unlocked() || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY!=0 ||
+            (intent.action!=Intent.ACTION_ASSIST && !handoff.consume(intent.getStringExtra("handoff"),SystemClock.elapsedRealtime()))){
+            finish()
+            return
+        }
+        started=SystemClock.elapsedRealtime()
+    }
+    override fun onResume(){
+        super.onResume()
+        if(!isFinishing && started>=0)handler.post(retry)
+    }
+    override fun onPause(){
+        handler.removeCallbacks(retry)
+        done=true
+        super.onPause()
+        if(!isFinishing)finish()
+    }
+    private fun attempt(){
+        if(done || isFinishing || isDestroyed)return
+        val elapsed=SystemClock.elapsedRealtime()-started
+        val connected=SkydiveWindows.instance!=null
+        val live=SkydiveForeground.active!=null
+        if(!connected && !live && unlocked() && elapsed in 0L..3999L &&
+            getSharedPreferences("setup",0).getBoolean("quickSky",false)){
+            handler.postDelayed(retry,100)
+            return
+        }
+        val enabled=getSharedPreferences("setup",0).getBoolean("quickSky",false)
+        val notices=getSystemService(NotificationManager::class.java)
+        val authorized=enabled && JoyAssistant.selected(this) &&
+            notices?.areNotificationsEnabled()==true &&
+            notices.getNotificationChannel("session")?.importance!=NotificationManager.IMPORTANCE_NONE &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==0 &&
+            GuardList.reviewed(this) && KeyStoreConfig(this).selected==Engine.SKY &&
+            ChatLogin(applicationContext).signedIn
+        when(AssistantPolicy.next(elapsed,unlocked(),authorized,connected,live)){
+            AssistantPolicy.Next.WAIT -> {
+                // Accessibility may be enabled but still binding after a process start or update.
+                handler.postDelayed(retry,100)
                 return
             }
-            openPrompt()
+            AssistantPolicy.Next.START -> {
+                getSystemService(NotificationManager::class.java)?.cancel(642)
+                runCatching {
+                    startForegroundService(Intent(this,SkydiveForeground::class.java)
+                        .putExtra("task","").putExtra("engine",Engine.SKY.name).putExtra("quick",true))
+                }.onFailure {
+                    Toast.makeText(this,"Android מנע הפעלת מיקרופון. בדקו הרשאות ב־Joy",Toast.LENGTH_LONG).show()
+                }
+            }
+            AssistantPolicy.Next.PROMPT -> {
+                if(enabled)Toast.makeText(this,"השלימו הפעלה ראשונית ב־Joy ובדקו הרשאות מיקרופון והתראות",Toast.LENGTH_LONG).show()
+                startActivity(Intent().setClassName(this,"$packageName.WidgetStart").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            AssistantPolicy.Next.STOP -> if(!live && !connected && unlocked())
+                Toast.makeText(this,R.string.controls_timeout,Toast.LENGTH_LONG).show()
         }
-        private fun quick():Boolean=runCatching{
-            val c=context
-            val notices=c.getSystemService(NotificationManager::class.java)?:return false
-            if(!notices.areNotificationsEnabled() || notices.getNotificationChannel("session")?.importance==NotificationManager.IMPORTANCE_NONE)return false
-            if(!c.getSharedPreferences("setup",0).getBoolean("quickSky",false) ||
-               c.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked!=false ||
-               c.getSystemService(PowerManager::class.java)?.isInteractive!=true ||
-               c.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT)!=true ||
-               c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=0 ||
-               !GuardList.reviewed(c) || !ChatLogin(c.applicationContext).signedIn ||
-               inc.`fun`.joyride.skydive.KeyStoreConfig(c).selected!=inc.`fun`.joyride.skydive.Engine.SKY ||
-               SkydiveForeground.active!=null)return false
-            if(inc.`fun`.joyride.skydive.SkydiveWindows.instance==null)return false
-            c.startForegroundService(Intent(c,SkydiveForeground::class.java).putExtra("task","").putExtra("engine","SKY").putExtra("quick",true))
-            true
-        }.getOrDefault(false)
-        private fun openPrompt(){
-            if(SkydiveForeground.active!=null){hide();return}
-            runCatching{
-                startAssistantActivity(Intent(context,WakePrompt::class.java))
-            }.onSuccess{hide()}
-        }
+        done=true
+        finish()
     }
 }
 

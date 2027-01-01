@@ -139,7 +139,7 @@ class SkydiveForeground : android.app.Service() {
         val epoch=windowEpoch
         azure?.samples(bytes,rate,channels){
             if(active===this){
-                if(VoiceIntent.read(it)!=null)handleRead(it,epoch) else command(it)
+                if(!handleRead(it,epoch))command(it)
             }
         }
     }
@@ -150,7 +150,9 @@ class SkydiveForeground : android.app.Service() {
         }else if(VoiceIntent.read(text)==null)VoiceIntent.feedback(text)?.let{acknowledge(it)}
     }
     internal fun handleRead(text:String,expected:Long?):Boolean{
-        val req=VoiceIntent.read(text)?:return false
+        val app=target?.app
+        val req=readingContext.resolve(text,windowEpoch,SystemClock.elapsedRealtime(),
+            app=="com.facebook.katana" || app=="com.facebook.lite")?:return false
         if(active!==this || direct() || reading)return true
         protectUntil=SystemClock.elapsedRealtime()+1800L
         if(!voiced()){
@@ -171,9 +173,11 @@ class SkydiveForeground : android.app.Service() {
     internal fun command(text:String){
         if(active!==this || direct() || (speaker==null && azure==null))return
         if(handleRead(text,windowEpoch))return
+        readingContext.reset()
         protectUntil=0L
         VoiceIntent.feedback(text)?.let{acknowledge(it)}
     }
+    private val readingContext=ReadingContext()
     private val reader=java.util.concurrent.Executors.newSingleThreadExecutor()
     @Volatile private var readId=0L
     private fun readScreen(request:String){
@@ -189,11 +193,13 @@ class SkydiveForeground : android.app.Service() {
             speak("אין כרגע חלון זמין להקראה. פתחו את התוכן ובקשו שוב")
             return
         }
+        // A retry refers to this selector even when a previous, different read succeeded.
+        readingContext.remember(request,windowEpoch,SystemClock.elapsedRealtime())
         // Discard commands based on a pre-read picture. Keep the current app in focus.
         interruptInput()
         val id=++readId
         val epoch=windowEpoch
-        val bounds=Rect(screen)
+        val bounds=Rect(t.bounds ?: screen)
         reading=true
         fun current()=active===this && epoch==windowEpoch && id==readId
         val timeout=Runnable{
@@ -215,33 +221,59 @@ class SkydiveForeground : android.app.Service() {
                     val until=SystemClock.elapsedRealtime()+(if(retry)1100L else 2200L)
                     var remaining=if(retry)800 else 1600
                     var groups=0
+                    var excluded=0
                     fun visit(node:android.view.accessibility.AccessibilityNodeInfo,depth:Int,parent:Int=-1){
                         if(!current() || SystemClock.elapsedRealtime()>until){remaining=0;return}
                         if(--remaining<0 || depth>36 || node.windowId!=t.id || node.packageName?.toString()!=t.app ||
-                            node.isPassword || node.isEditable || node.isAccessibilityDataSensitive)return
+                            node.isPassword || node.isEditable || node.isAccessibilityDataSensitive){
+                            excluded++
+                            return
+                        }
                         val id=node.viewIdResourceName.orEmpty().substringAfterLast('/').lowercase()
                         val group=if(node.collectionItemInfo!=null || (parent<0 && node.isClickable && node.childCount in 1..16))groups++ else parent
                         val box=Rect()
                         node.getBoundsInScreen(box)
-                        if(!node.isVisibleToUser && !box.isEmpty && !Rect.intersects(box,bounds))return
-                        if(node.isVisibleToUser && Rect.intersects(box,bounds)){
-                            val text=node.text?.toString()?.trim().orEmpty().ifBlank{
-                                if((node.childCount==0 || node.isHeading || id.contains("message") || id.contains("post")) && !node.className.toString().endsWith("Button"))node.contentDescription?.toString()?.trim().orEmpty() else ""
-                            }
-                            if(text.isNotBlank())items.add(VoiceIntent.Piece(text.take(1000),box.top,id,node.isHeading,group))
-                        }
+                        if(!box.isEmpty && !Rect.intersects(box,bounds)){excluded++;return}
+                        if(!node.isVisibleToUser)excluded++
+                        val visible=node.isVisibleToUser && Rect.intersects(box,bounds)
+                        val before=items.size
+                        val skipped=excluded
+                        val button=node.className.toString().endsWith("Button")
+                        val text=if(visible)node.text?.toString()?.trim().orEmpty() else ""
+                        val isMessage=id.contains("message")
+                        val structured=isMessage || id.contains("post") || id.contains("article")
                         for(i in 0 until minOf(node.childCount,remaining)){
                             if(remaining<=0 || !current())break
-                            node.getChild(i)?.let{visit(it,depth+1,group)}
+                            val child=node.getChild(i)
+                            if(child==null)excluded++ else visit(child,depth+1,group)
                         }
+                        // Never use a merged parent (text OR description) across a skipped subtree.
+                        if(!visible || skipped!=excluded || (button && !structured && !node.isHeading))return
+                        val card=structured || node.isHeading || node.collectionItemInfo!=null ||
+                            (node.isClickable && node.childCount<=16)
+                        val leaf=node.childCount==0
+                        if(!leaf && !isMessage){
+                            if(!card && text.isBlank())return
+                            val children=items.subList(before,items.size)
+                            if(ScreenReader.hasBody(children,t.app=="com.facebook.katana" || t.app=="com.facebook.lite"))return
+                        }
+                        val value=text.ifEmpty{
+                            if(button)"" else node.contentDescription?.toString()?.trim().orEmpty()
+                        }
+                        if(value.isNotBlank())items.add(VoiceIntent.Piece(
+                            value.take(1400),box.top,id,node.isHeading,group,text.isEmpty()))
                     }
                     visit(root,0)
         
                     if(remaining<=0)hint="לא הצלחתי לסרוק את כל התוכן בזמן. גללו לפריט המבוקש ונסו שוב"
                     else if(items.isNotEmpty())hint="מצאתי טקסט במסך, אבל לא זיהיתי את הפריט שביקשת"
                     val result=if(remaining<=0 || !current())null else VoiceIntent.onScreen(request,t.app,items)?.take(1400)
-                    if(result==null && remaining>0 && items.isNotEmpty() && (ReadPosition.parse(request)?.index?:0)>0)
-                        hint="לא זיהיתי מספיק פריטים מתאימים במסך. גללו כדי להציג את ההודעה המבוקשת ובקשו שוב"
+                    if(result==null && remaining>0 && items.isNotEmpty()){
+                        if((ReadPosition.parse(request)?.index?:0)>0)
+                            hint="אין מספיק פריטים מתאימים במסך. אפשר לגלול ולבקש שוב"
+                        else if(request.contains("פוסט") || request.contains("כותר"))
+                            hint="לא מצאתי את התוכן המבוקש. גללו עד שטקסט הפוסט גלוי ובקשו שוב"
+                    }
                     result
                 }.getOrNull()
                 main.post{
@@ -256,6 +288,7 @@ class SkydiveForeground : android.app.Service() {
                         return@post
                     }
                     main.removeCallbacks(timeout)
+                    if(!content.isNullOrBlank())readingContext.remember(request,epoch,SystemClock.elapsedRealtime())
                     speak(content?.takeIf{it.isNotBlank()}?:hint){if(current())endRead()}
                 }
             }
@@ -315,7 +348,11 @@ class SkydiveForeground : android.app.Service() {
             .setContentTitle(getString(R.string.session_active)).setContentText("לחצו לעצירת המיקרופון, השיתוף והשליטה")
             .setContentIntent(stop).setOngoing(true).build()
         val audio = if (task.isEmpty()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
-        if(intent?.getBooleanExtra("quick",false)==true && (!manager.areNotificationsEnabled() ||
+        if(intent?.getBooleanExtra("quick",false)==true && (selected!=Engine.SKY ||
+            !getSharedPreferences("setup",MODE_PRIVATE).getBoolean("quickSky",false) ||
+            !inc.`fun`.joyride.JoyAssistant.selected(this) ||
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED ||
+            !manager.areNotificationsEnabled() ||
             manager.getNotificationChannel("session")?.importance==NotificationManager.IMPORTANCE_NONE ||
             getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked!=false ||
             getSystemService(PowerManager::class.java)?.isInteractive!=true)){
@@ -420,7 +457,7 @@ class SkydiveForeground : android.app.Service() {
             reading=false
             speaker?.cancel()
         }
-        if(target?.id!=next?.id || target?.app!=next?.app){windowEpoch++;azure?.reset();if(reading)azure?.cancel()}
+        if(target?.id!=next?.id || target?.app!=next?.app){readingContext.reset();windowEpoch++;azure?.reset();if(reading)azure?.cancel()}
         val enteredWaze=next?.app=="com.waze" && target?.app!="com.waze"
         target = next
         if(enteredWaze && peer!=null && !isBlocked("com.waze"))acknowledge("אני נכנסת לוייז")
@@ -428,6 +465,7 @@ class SkydiveForeground : android.app.Service() {
     }
 
     internal fun touchStarted(){
+        readingContext.reset()
         windowEpoch++
         azure?.reset()
         if(reading){

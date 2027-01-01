@@ -1,8 +1,15 @@
 package inc.`fun`.joyride.skydive
 
 internal object VoiceIntent {
-    private fun clean(s:String)=s.replace(Regex("[.,!?״׳'׳:־-]+")," ").replace(Regex(" +")," ").trim()
-    fun read(s:String)=Regex("^(?:(?:בבקשה|את יכולה|אפשר|תוכלי|תוכל|אתה יכול) )?(?:להקריא|לקרוא|הקריא|הקראי|הקרא|הקריאי|תקראי|תקריאי|תקריא|תקרא|קרא|קראי)(?: לי)?(?: בבקשה)?(?: את)?(?: +(.+))?$").matchEntire(clean(s).removePrefix("ג וי ").removePrefix("גוי ").removePrefix("אני רוצה ש"))?.groupValues?.get(1)?.removeSuffix(" בבקשה")
+    private val marks=Regex("""[\p{Cf}\u0591-\u05BD\u05C1\u05C2]""")
+    internal fun clean(s:String)=marks.replace(s,"").replace(Regex("""[.,!?״׳"':־-]+""")," ").replace(Regex("""[\s\u00a0]+""")," ").trim()
+    private val readCommand=Regex("^(?:(?:בבקשה|את יכולה|אפשר|תוכלי|תוכל|אתה יכול|עוד פעם|שוב) )?(?:להקריא|לקרוא|הקריא|הקראי|הקרא|הקריאי|תקראי|תקריאי|תקריא|תקרא|קרא|קראי)(?: לי)?(?: +(.+))?$")
+    fun read(s:String):String? {
+        val spoken=clean(s).removePrefix("ג וי ").removePrefix("גוי ").removePrefix("אני רוצה ש")
+        val target=readCommand.matchEntire(spoken)?.groupValues?.get(1)?:return null
+        if(target=="בבקשה")return ""
+        return target.removeSuffix(" בבקשה").removePrefix("בבקשה ").removePrefix("שוב ").removePrefix("עוד פעם ").removePrefix("לי ").removePrefix("את ").trim()
+    }
     fun actionLabel(s:String):String? {
         val t=clean(s).lowercase().removePrefix("אני ")
         if(t.isBlank())return null
@@ -39,9 +46,8 @@ internal object VoiceIntent {
         val female=text.substringBefore(" ").endsWith("י")
         return listOfNotNull(app?.let{if(female)"אני פותחת את $it" else "פותח את $it"},nav?.let{"מנווט ל"+it.groupValues[1].take(120)}).joinToString(". ").ifBlank{null}
     }
-    data class Piece(val text:String,val top:Int,val id:String="",val heading:Boolean=false,val group:Int=-1)
+    data class Piece(val text:String,val top:Int,val id:String="",val heading:Boolean=false,val group:Int=-1,val description:Boolean=false)
     private fun message(q:String)=q.contains("הודע")
-    private fun title(q:String)=q.contains("כותר")||q.contains("פוסט")
     private val bodies=setOf("message_text","message_caption","caption","text_message","message_body","message_content","message_text_view")
     private val previews=setOf("conversations_row_message","conversation_row_message","last_message","message_preview")
     private val names=setOf("conversations_row_contact_name","contact_name","sender_name","group_sender_name","conversation_contact_name","message_sender_name")
@@ -101,28 +107,14 @@ internal object VoiceIntent {
         val wa=app=="com.whatsapp"||app=="com.whatsapp.w4b"
         val fb=app=="com.facebook.katana"||app=="com.facebook.lite"
         if((Regex("ו+א?טסא?פ|ו+א?טסאפ|whatsapp|וואטסאפ|ו+צאפ").containsMatchIn(q)&&!wa)||
-            ((q.contains("פייסבוק")||q.contains("facebook"))&&!fb))return null
+            ((q.contains("פייסבוק")||q.contains("פיסבוק")||q.contains("facebook"))&&!fb))return null
         val sorted=items.sortedBy{it.top}
-        val rows=sorted.filter{it.group>=0}.groupBy{it.group}.values.map{r->r.map{it.text}.distinct().joinToString(". ")}
         val rank=ReadPosition.parse(q)
         if(message(q) || (wa && rank!=null && Regex("^(?:זו |זאת |אחת |ה)?ש?לפני ").containsMatchIn(q)))return messages(q,wa,sorted,rank)
-        if(title(q)){
-            val plain=q.replace("על המסך","").replace(Regex("(?:של +|[במ] *)?ה?(?:פייסבוק|facebook)")," ").trim()
-            val authorName=Regex(" (?:של|מאת) +(.+)$").find(plain.replace(Regex(" של ה?פוסט")," פוסט"))?.groupValues?.get(1)?.trim()
-                ?.takeUnless{it.startsWith("פוסט") || it.startsWith("הפוסט")}
-            val topic=plain.substringAfter(" על ","").trim()
-            val eligible=if(authorName==null)sorted else {
-                val groups=sorted.filter{it.group>=0 && it.text.equals(authorName,true) && (it.heading || Regex("author|user_name|profile").containsMatchIn(it.id))}.map{it.group}.toSet()
-                sorted.filter{it.group in groups && !it.text.equals(authorName,true)}
-            }
-            val useful=eligible.filter{p->!Regex("author|sender|user_name|profile").containsMatchIn(p.id) && (topic.isEmpty()||p.text.contains(topic,true)) && p.text.length>=3 && !Regex("(?i)^(facebook|פייסבוק|דף הבית|בית|התראות|חברים|תפריט|חיפוש|סטוריז|סיפורים|מה בראש שלך.*|מה דעתך.*|פוסטים|פיד|הצעות עבורך|ממומן|לייק|שתף|שיתוף|תגובה|תגובות|home|feed|stories|reels|notifications|search|like|comment|share|sponsored|what.s on your mind.*)$").matches(p.text)}
-            val headings=useful.filter{Regex("headline|post_title|article_title|story_title").containsMatchIn(it.id)}
-                .ifEmpty{useful.filter{it.heading && !Regex("author|sender|user_name|profile").containsMatchIn(it.id)}}
-            val pool=headings.ifEmpty{useful.filter{it.text.length>=10 && (it.group>=0||it.id.contains("post")||fb) && it.text.contains(' ')}}
-            val p=if(rank==null)pool.firstOrNull() else rank.pick(pool)
-            return p?.text?.lineSequence()?.firstOrNull()?.take(220)
-        }
-        return select(clean(request),sorted.map{it.text},rows)
+        val visible=ScreenReader.content(sorted,fb)
+        if(ScreenReader.handles(q,fb))return ScreenReader.resolve(q,visible,fb)
+        val rows=visible.filter{it.group>=0}.groupBy{it.group}.values.map{r->r.map{it.text}.distinct().joinToString(". ")}
+        return select(clean(request),visible.map{it.text},rows)
     }
     fun select(request:String,lines:List<String>,rows:List<String> = emptyList()):String?{
         val q=request.trim().trimEnd('.','?')

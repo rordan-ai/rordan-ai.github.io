@@ -52,8 +52,9 @@ class MainActivity : ComponentActivity() {
     private val ready get()=engine!=Engine.SKY || login.signedIn
     private fun chooseEngine() {
         if(live || pendingStart || signing)return
+        val previousEngine=engine
         dialog=engineDialog {
-            setup.edit().remove("quickSky").apply()
+            if(previousEngine!=engine || engine!=Engine.SKY)setup.edit().remove("quickSky").apply()
             accessDenied=false
             awaitingLogin=false
             denialPending=false
@@ -103,16 +104,6 @@ class MainActivity : ComponentActivity() {
     private var accessStep = AccessStep.INTRO
     private var accessDenied = false
     private var widgetStart = false
-    private var quickAt=-1L
-    private fun readLaunch(i:Intent):Boolean {
-        quickAt=-1L
-        if(i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY!=0)return false
-        if(i.component?.className=="$packageName.AssistantStart"){
-            quickAt=i.getLongExtra("issued",-1L)
-            return true
-        }
-        return isWidgetStart(i)
-    }
     private fun quickSetting(){
         if(setup.getBoolean("quickSky",false)){
             setup.edit().remove("quickSky").apply()
@@ -155,7 +146,7 @@ class MainActivity : ComponentActivity() {
         pendingStart = state?.getBoolean("pendingStart") == true
         controlsWait.deadline = state?.getLong("controlsDeadline") ?: 0L
         accessDenied = state?.getBoolean("accessDenied") == true
-        widgetStart = state?.getBoolean("widgetStart") ?: readLaunch(intent)
+        widgetStart = state?.getBoolean("widgetStart") ?: isWidgetStart(intent)
         val saved = state?.getString("page")?.let(Page::valueOf)
         show(when {
             live -> Page.HOME
@@ -641,7 +632,7 @@ class MainActivity : ComponentActivity() {
         val assistant=Button(this).apply{
             setOnClickListener{
                 try{
-                    if(role.isRoleAvailable(RoleManager.ROLE_ASSISTANT)&&!role.isRoleHeld(RoleManager.ROLE_ASSISTANT))
+                    if(role.isRoleAvailable(RoleManager.ROLE_ASSISTANT)&&!JoyAssistant.selected(this@MainActivity))
                         startActivityForResult(role.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT),642)
                     else startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
                 }catch(_:Exception){runCatching{startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))}}
@@ -673,7 +664,7 @@ class MainActivity : ComponentActivity() {
         pane.addView(start)
         val tick=object:Runnable{
             override fun run(){
-                assistant.text=if(role.isRoleHeld(RoleManager.ROLE_ASSISTANT))"Joy הוא העוזר הנבחר · שינוי" else "הגדרת Joy כעוזר ברירת המחדל"
+                assistant.text=if(JoyAssistant.selected(this@MainActivity))"Joy הוא העוזר הנבחר · שינוי" else "הגדרת Joy כעוזר ברירת המחדל"
                 choose.isEnabled=!HeyJoy.running
                 choose.text="בחירת שם · "+HeyJoy.phrase(this@MainActivity)
                 status.text=HeyJoy.message+"\nשניות האזנה: "+HeyJoy.frames/16000+" · במסך כבוי: "+HeyJoy.off/16000 +
@@ -698,7 +689,7 @@ class MainActivity : ComponentActivity() {
         val notified=notices.areNotificationsEnabled() && channels.none{
             notices.getNotificationChannel(it)?.importance==android.app.NotificationManager.IMPORTANCE_NONE
         }
-        val assistant=role.isRoleHeld(RoleManager.ROLE_ASSISTANT)
+        val assistant=JoyAssistant.selected(this@MainActivity)
         val quick=setup.getBoolean("quickSky",false) && engine==Engine.SKY
         val version=getString(R.string.controls_name)
         var index=0
@@ -802,8 +793,7 @@ class MainActivity : ComponentActivity() {
                 HeyJoy.message="ההמתנה נעצרה"
                 stopService(Intent(this,HeyJoy::class.java))
             } else {
-                val role=getSystemService(RoleManager::class.java)!!
-                val via=if(role.isRoleHeld(RoleManager.ROLE_ASSISTANT))
+                val via=if(JoyAssistant.selected(this@MainActivity))
                     "לאחר זיהוי ייפתח העוזר." else "לאחר זיהוי לחצו על ההתראה. לפתיחה אוטומטית הגדירו את Joy כעוזר ברירת המחדל."
                 dialog=AlertDialog.Builder(this).setTitle("Hey Joy · האזנה ברקע")
                     .setMessage("המיקרופון יאזין מקומית עד שעה גם מחוץ לאפליקציה. אחרי שיחה ההמתנה תתחדש עד סוף השעה המקורית. האזנה זו תחליף את שם ההשכמה ל־Joy. לעצירה לחצו על ההתראה. $via הפעלה מיידית בטלפון פתוח מתחילה שיתוף ושליטה ללא לחיצה. בטלפון נעול נדרשת פתיחת נעילה.")
@@ -875,16 +865,6 @@ class MainActivity : ComponentActivity() {
         pendingStart=false
         if(visible.value!==this || live || !ready || !connected)return
 
-        val issued=quickAt
-        quickAt=-1L
-        if(issued>=0 && SystemClock.elapsedRealtime()-issued in 0L..3000L &&
-            engine==Engine.SKY && setup.getBoolean("quickSky",false) && GuardList.reviewed(this) &&
-            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked==false &&
-            getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled()==true &&
-            getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT)==true){
-            if(runCatching{startForegroundService(Intent(this,SkydiveForeground::class.java)
-                .putExtra("task","").putExtra("engine",engine.name))}.isSuccess)return
-        }
         val n=GuardList.blocked(this).size
         val chosen=engine
         val disclosure=when(chosen){
@@ -952,7 +932,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        widgetStart = readLaunch(intent)
+        widgetStart = isWidgetStart(intent)
     }
 
     override fun onResume() {
@@ -975,7 +955,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        quickAt=-1L
         if(sample!=null || clip!=null)dialog?.dismiss()
         main.removeCallbacks(reconnectTimeout)
         popup?.dismiss()

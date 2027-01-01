@@ -20,13 +20,13 @@ assert results, 'Missing unit test report'
 for suite in results:
     print("QA suite", suite.get("name"), suite.get("tests"), suite.get("failures"), suite.get("errors"))
 print("QA totals",*[sum(int(s.get(k,"0")) for s in results) for k in ("tests","failures","errors","skipped")])
-for k in ("VoiceIntentTest","WakeGuardTest"):
+for k in ("VoiceIntentTest","WakeGuardTest","ReadingRegressionTest","ReadingContextTest"):
     assert any(s.get("name","").endswith(k) for s in results)
 PY
 tools="$ANDROID_HOME/build-tools/37.0.0"
 apk=app/build/outputs/apk/release/app-release-unsigned.apk
 "$tools/aapt2" dump badging "$apk" > "$work/manifest"
-grep -Fq "name='inc.fun.joyride.guarded.orange' versionCode='51' versionName='0.6.15'" "$work/manifest"
+grep -Fq "name='inc.fun.joyride.guarded.orange' versionCode='52' versionName='0.6.16'" "$work/manifest"
 if grep -q 'application-debuggable' "$work/manifest"; then exit 1; fi
 "$tools/aapt2" dump resources "$apk" > "$work/resources"
 grep -q 'raw/joy_tutorial_en' "$work/resources"

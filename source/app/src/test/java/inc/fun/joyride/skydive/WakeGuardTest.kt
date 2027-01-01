@@ -1,6 +1,9 @@
 package inc.`fun`.joyride.skydive
 import org.junit.Assert.*
 import org.junit.Test
+import android.service.voice.VoiceInteractionSession
+import inc.`fun`.joyride.AssistantPolicy
+import inc.`fun`.joyride.AssistantPolicy.Next
 class WakeGuardTest {
     @Test fun matchesOnlySelectedName(){
         for(n in WakePolicy.NAMES)for(word in WakePolicy.NAMES){
@@ -39,5 +42,35 @@ class WakeGuardTest {
         assertEquals(0L,WakePolicy.remaining(start,start+3600000L))
         assertEquals(0L,WakePolicy.remaining(start,start-1))
         assertEquals(0L,WakePolicy.remaining(-1,100))
+    }
+
+    @Test fun trustedSideButtonAndVerifiedWakeOnly(){
+        with(AssistantPolicy) {
+            assertTrue(permittedSource(VoiceInteractionSession.SHOW_SOURCE_PUSH_TO_TALK,false,false))
+            assertTrue(permittedSource(VoiceInteractionSession.SHOW_SOURCE_ASSIST_GESTURE or
+                VoiceInteractionSession.SHOW_WITH_ASSIST,false,false))
+            assertTrue(permittedSource(0,false,false))
+            assertFalse(permittedSource(0,true,false))
+            assertTrue(permittedSource(VoiceInteractionSession.SHOW_SOURCE_APPLICATION,true,true))
+            for(source in listOf(VoiceInteractionSession.SHOW_SOURCE_APPLICATION,
+                VoiceInteractionSession.SHOW_SOURCE_ACTIVITY, VoiceInteractionSession.SHOW_SOURCE_NOTIFICATION)){
+                assertFalse(permittedSource(source,false,false))
+                assertFalse(permittedSource(source or VoiceInteractionSession.SHOW_SOURCE_PUSH_TO_TALK,false,false))
+            }
+        }
+    }
+
+    @Test fun sideButtonWhileAccessibilityRebindsDoesNotOpenShare(){
+        assertEquals(Next.WAIT,AssistantPolicy.next(0,true,true,false,false))
+        assertEquals(Next.START,AssistantPolicy.next(2600,true,true,true,false))
+        assertEquals(Next.STOP,AssistantPolicy.next(4001,true,true,true,false))
+        assertEquals(Next.STOP,AssistantPolicy.next(-1,true,true,true,false))
+    }
+
+    @Test fun immediateStartStillRequiresConsentAndUnlockedIdlePhone(){
+        assertEquals(Next.PROMPT,AssistantPolicy.next(0,true,false,true,false))
+        assertEquals(Next.STOP,AssistantPolicy.next(0,false,true,true,false))
+        assertEquals(Next.STOP,AssistantPolicy.next(0,true,true,true,true))
+        assertEquals(Next.START,AssistantPolicy.next(0,true,true,true,false))
     }
 }

@@ -19,9 +19,9 @@ assert results, 'Missing unit test report'
 for suite in results:
     print("QA suite", suite.get("name"), suite.get("tests"), suite.get("failures"), suite.get("errors"))
 print("QA totals",*[sum(int(s.get(k,"0")) for s in results) for k in ("tests","failures","errors","skipped")])
-for k in ("VoiceIntentTest","WakeGuardTest"):
+for k in ("VoiceIntentTest","WakeGuardTest","ReadingRegressionTest","ReadingContextTest"):
     assert any(s.get("name","").endswith(k) for s in results)
 PY
 apk=app/build/outputs/apk/debug/app-debug.apk
 "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$apk"
-cp "$apk" "$here/Joyride-Orange-0.6.15.apk"
+cp "$apk" "$here/Joyride-Orange-0.6.16.apk"

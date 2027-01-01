@@ -36,8 +36,16 @@
             <intent-filter><action android:name="android.speech.RecognitionService"/></intent-filter>
         </service>
         <service android:name=".HeyJoy" android:foregroundServiceType="microphone" android:exported="false" android:stopWithTask="false"/>
-        <activity-alias android:name="${applicationId}.AssistantStart"
-            android:targetActivity=".MainActivity" android:exported="false"/>
+        <!-- Only Android's privileged assistant caller or this app may launch this entry. -->
+        <activity android:name=".AssistantStart" android:exported="true"
+            android:permission="android.permission.ACCESS_VOICE_INTERACTION_SERVICE"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" android:taskAffinity="" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
         <activity-alias android:name="${applicationId}.WidgetStart"
             android:targetActivity=".MainActivity" android:exported="false"/>
         <receiver android:name=".StartWidget" android:exported="false" android:label="@string/widget_name">
