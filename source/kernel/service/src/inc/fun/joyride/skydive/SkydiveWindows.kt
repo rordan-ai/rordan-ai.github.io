@@ -89,7 +89,7 @@ class SkydiveWindows : AccessibilityService() {
     }
 
     data class Target(val id: Int, val app: String, val keyboard: Int?, val editor: AccessibilityNodeInfo?,
-                      val input: Binding? = null, val bounds:android.graphics.Rect=android.graphics.Rect())
+                      val input: Binding? = null, val bounds:android.graphics.Rect?=null)
     // Check only window metadata and panel IDs. Do not inspect notification text.
     internal fun shadeVisible(): Boolean {
         if (instance !== this || getSystemService(KeyguardManager::class.java)!!.isKeyguardLocked ||
